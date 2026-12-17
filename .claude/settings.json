@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "cmdb-tools": {
+      "source": {
+        "source": "github",
+        "repo": "rjmansfield1412/cmdb"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "pdca@cmdb-tools": true
+  }
+}

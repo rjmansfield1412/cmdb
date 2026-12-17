@@ -49,7 +49,7 @@ scripts/                check.mjs (the green/red gate) and helpers
 
 ## The PDCA workflow
 
-Install the plugin once from the repository root, in Claude Code:
+The repository's `.claude/settings.json` registers the `cmdb-tools` marketplace and enables the `pdca` plugin, so Claude Code offers to install it when you trust the folder. To install it by hand from the repository root:
 
 ```
 /plugin marketplace add ./
