@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# SQLite databases created at runtime
+*.db
+*.db-shm
+*.db-wal
+
+# Web
+web/node_modules/
+web/dist/
+web/coverage/
+
+# PDCA local state (last green check fingerprint)
+.pdca/
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Local Claude Code settings
+.claude/settings.local.json

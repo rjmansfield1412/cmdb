@@ -1,0 +1,5 @@
+{
+  "name": "pdca",
+  "version": "0.1.0",
+  "description": "Plan, Do, Check, Act harness: plan each change, implement it, run the tests, then have a reviewer agent check the diff"
+}

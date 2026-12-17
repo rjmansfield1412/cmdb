@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cmdb.Api/Cmdb.Api.csproj" />
+    <Project Path="src/Cmdb.Application/Cmdb.Application.csproj" />
+    <Project Path="src/Cmdb.Domain/Cmdb.Domain.csproj" />
+    <Project Path="src/Cmdb.Infrastructure/Cmdb.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cmdb.Api.Tests/Cmdb.Api.Tests.csproj" />
+    <Project Path="tests/Cmdb.Application.Tests/Cmdb.Application.Tests.csproj" />
+    <Project Path="tests/Cmdb.Domain.Tests/Cmdb.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
