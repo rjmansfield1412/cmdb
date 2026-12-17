@@ -31,7 +31,7 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                 {
                     Id = table.Column<Guid>(type: "TEXT", nullable: false),
                     Name = table.Column<string>(type: "TEXT", maxLength: 63, nullable: false),
-                    AvailabilityZoneId = table.Column<Guid>(type: "TEXT", nullable: true),
+                    AvailabilityZoneId = table.Column<Guid>(type: "TEXT", nullable: false),
                     Environment = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                     Owner = table.Column<string>(type: "TEXT", maxLength: 200, nullable: true),
                     Description = table.Column<string>(type: "TEXT", maxLength: 1000, nullable: true),

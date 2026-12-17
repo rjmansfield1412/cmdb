@@ -11,7 +11,7 @@ Approved by Rob in the project chat on 2026-12-17 ("Let's do that and build step
 New bounded context: **Inventory**. Two aggregates, referencing each other only by id.
 
 - **AvailabilityZone** (aggregate root): a defined region that VMs live in. Has a unique `AvailabilityZoneName` (case-insensitive, 1 to 64 characters) and an optional description. Managed by users (add, rename, describe, delete).
-- **VirtualMachine** (aggregate root): identified by a unique `MachineName` (case-insensitive, 1 to 63 characters: letters, digits, hyphen, underscore and dot; must start with a letter or digit). Optional reference to an AvailabilityZone by `AvailabilityZoneId`. Common details: environment, owner, description.
+- **VirtualMachine** (aggregate root): identified by a unique `MachineName` (case-insensitive, 1 to 63 characters: letters, digits, hyphen, underscore and dot; must start with a letter or digit). Mandatory reference to an AvailabilityZone by `AvailabilityZoneId` (decided by Rob in plan review: zones need to exist). Common details: environment, owner, description.
   - Owns a list of **SoftwareComponent** entities (its software inventory): name, vendor, `ComponentVersion`, `ComponentType` (OperatingSystem, Middleware, Runtime, Database, Application, Other) and optional install path.
   - Invariant: a VM cannot have two components with the same name and version (case-insensitive).
   - Invariant: a VM has at most one OperatingSystem component.
@@ -25,7 +25,7 @@ New glossary terms: **Availability zone**, **Inventory (bounded context)**.
 ## Acceptance criteria
 
 1. A `MachineName` rejects empty, too long or invalid-character names, trims whitespace, and compares case-insensitively.
-2. A VM can be registered with a machine name, optional availability zone, environment, owner and description, and can be renamed, moved between zones and have its details updated.
+2. A VM can be registered with a machine name, a mandatory availability zone, environment, owner and description, and can be renamed, moved between zones and have its details updated.
 3. Components can be installed, updated and uninstalled on a VM; duplicates (same name and version) and a second operating system are rejected with a domain exception.
 4. An availability zone can be created, renamed and described; its name is validated like 1.
 5. VMs and availability zones round-trip through the SQLite repositories, including the full software inventory.
@@ -56,12 +56,13 @@ New glossary terms: **Availability zone**, **Inventory (bounded context)**.
 
 ## Risks and open questions
 
-- Whether a VM must belong to an availability zone. Planned as optional so VMs can be recorded before zones are set up; easy to make required later.
+- Every VM must be in an availability zone, so zones have to be created before VMs. Step 3's UI should make creating a zone easy from the VM form.
 - EF Core migrations are per provider. SQLite migrations live under `Persistence/Sqlite/Migrations` with their own `SqliteCmdbDbContext`; another provider gets its own context subclass and folder.
 
 ## Plan changes
 
 - Value objects compare case-insensitively, so EF Core was ignoring case-only renames. Added case-sensitive value comparers in Infrastructure and a test (found in review).
+- Availability zone made mandatory on every VM, after Rob's plan review ("zones need to exist so make them mandatory"). The domain rejects a missing zone, the column is NOT NULL, and the database rejects unknown zones.
 
 ## Status
 

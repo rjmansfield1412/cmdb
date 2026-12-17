@@ -30,3 +30,7 @@ Acceptance criteria coverage:
 ## 2026-12-17, after review fixes
 
 `node scripts/check.mjs`: all checks passed. Cmdb.Infrastructure.Tests now has 13 tests (added `Case_only_changes_to_names_and_versions_are_saved`, which failed before the fix). Other counts unchanged.
+
+## 2026-12-17, after making the availability zone mandatory
+
+`node scripts/check.mjs`: all checks passed. Domain tests 51 (added `A_vm_must_be_in_an_availability_zone`), infrastructure tests 14 (added `Database_rejects_a_vm_in_an_unknown_zone`), API 5, Application 2, web 2.

@@ -12,7 +12,7 @@ public class InventoryUniquenessServiceTests
     [Fact]
     public async Task Machine_name_in_use_by_another_vm_is_rejected()
     {
-        var existing = VirtualMachine.Register(MachineName.Create("web-01"), null, null, null, null);
+        var existing = VirtualMachine.Register(MachineName.Create("web-01"), AvailabilityZoneId.New(), null, null, null);
         _vms.Items.Add(existing);
 
         await Assert.ThrowsAsync<DomainException>(() => Service.EnsureMachineNameIsAvailableAsync(MachineName.Create("WEB-01"), null));

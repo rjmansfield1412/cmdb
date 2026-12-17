@@ -6,7 +6,7 @@ namespace Cmdb.Domain.Tests.Inventory;
 public class VirtualMachineTests
 {
     private static VirtualMachine NewVm(string name = "web-01", AvailabilityZoneId? zone = null) =>
-        VirtualMachine.Register(MachineName.Create(name), zone, "Production", "Platform team", "Public web server");
+        VirtualMachine.Register(MachineName.Create(name), zone ?? AvailabilityZoneId.New(), "Production", "Platform team", "Public web server");
 
     private static SoftwareComponentDetails Iis(string version = "10.0") =>
         new("IIS", "Microsoft", ComponentVersion.Create(version), ComponentType.Middleware, @"C:\inetpub");
@@ -32,7 +32,7 @@ public class VirtualMachineTests
     [Fact]
     public void Blank_optional_details_are_stored_as_null()
     {
-        var vm = VirtualMachine.Register(MachineName.Create("x"), null, " ", "", null);
+        var vm = VirtualMachine.Register(MachineName.Create("x"), AvailabilityZoneId.New(), " ", "", null);
 
         Assert.Null(vm.Environment);
         Assert.Null(vm.Owner);
@@ -41,7 +41,7 @@ public class VirtualMachineTests
 
     [Fact]
     public void Overlong_details_are_rejected() =>
-        Assert.Throws<DomainException>(() => VirtualMachine.Register(MachineName.Create("x"), null, new string('e', 101), null, null));
+        Assert.Throws<DomainException>(() => VirtualMachine.Register(MachineName.Create("x"), AvailabilityZoneId.New(), new string('e', 101), null, null));
 
     [Fact]
     public void Rename_move_and_update_details()
@@ -56,9 +56,13 @@ public class VirtualMachineTests
         Assert.Equal("web-02", vm.Name.Value);
         Assert.Equal(zone, vm.AvailabilityZoneId);
         Assert.Equal(("Test", "QA", "Staging box"), (vm.Environment, vm.Owner, vm.Description));
+    }
 
-        vm.MoveToAvailabilityZone(null);
-        Assert.Null(vm.AvailabilityZoneId);
+    [Fact]
+    public void A_vm_must_be_in_an_availability_zone()
+    {
+        Assert.Throws<DomainException>(() => VirtualMachine.Register(MachineName.Create("x"), default, null, null, null));
+        Assert.Throws<DomainException>(() => NewVm().MoveToAvailabilityZone(default));
     }
 
     [Fact]

@@ -60,7 +60,7 @@ Rules:
 | Software component | Something installed on a VM: operating system, middleware (e.g. IIS, Tomcat), runtime, database engine, or application. Owned by the VM aggregate. |
 | Component type | Category of a software component: OperatingSystem, Middleware, Runtime, Database, Application, Other. |
 | Software inventory | The full list of software components on a VM, like an SBOM. A VM has at most one operating system and no duplicate name + version. |
-| Availability zone | A user-defined region that VMs run in. Aggregate root with a unique, case-insensitive name. A VM optionally references one by id; a zone with VMs cannot be deleted. |
+| Availability zone | A user-defined region that VMs run in. Aggregate root with a unique, case-insensitive name. Every VM must reference one by id; a zone with VMs cannot be deleted. |
 
 Add new terms here when a plan introduces them.
 

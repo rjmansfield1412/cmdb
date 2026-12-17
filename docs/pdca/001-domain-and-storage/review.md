@@ -27,3 +27,7 @@ No optimistic concurrency token yet; consider a concurrency stamp when step 3 ex
 
 - Application use cases must check the availability zone exists before assigning it to a VM, returning 404/400 rather than a database error.
 - Add an optimistic concurrency token to `VirtualMachine` and `AvailabilityZone` when editing is exposed over HTTP.
+
+## Second review: mandatory availability zone (2026-12-17)
+
+Verdict: **APPROVE**. Domain, EF mapping, regenerated migration (NOT NULL, FK Restrict), tests, plan and glossary all agree the zone is mandatory. One NIT: test helpers keep a nullable `zone` parameter that defaults to a freshly created zone; left as is.

@@ -24,8 +24,9 @@ public sealed class RepositoryTests : IDisposable
 
     private async Task<VirtualMachine> SaveVmAsync(string name, AvailabilityZoneId? zone = null, Action<VirtualMachine>? configure = null)
     {
+        zone ??= (await SaveZoneAsync($"zone-{Guid.NewGuid():N}")).Id;
         await using var db = _database.NewContext();
-        var vm = VirtualMachine.Register(MachineName.Create(name), zone, "Production", "Platform", "Web server");
+        var vm = VirtualMachine.Register(MachineName.Create(name), zone.Value, "Production", "Platform", "Web server");
         configure?.Invoke(vm);
         new VirtualMachineRepository(db).Add(vm);
         await db.SaveChangesAsync();
@@ -167,6 +168,10 @@ public sealed class RepositoryTests : IDisposable
             Assert.Equal("UK South", (await new AvailabilityZoneRepository(db).GetByIdAsync(zone.Id))!.Name.Value);
         }
     }
+
+    [Fact]
+    public async Task Database_rejects_a_vm_in_an_unknown_zone() =>
+        await Assert.ThrowsAsync<DbUpdateException>(() => SaveVmAsync("web-01", AvailabilityZoneId.New()));
 
     [Fact]
     public async Task Zones_round_trip_and_are_found_by_name_ignoring_case()

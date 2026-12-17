@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
 {
     [DbContext(typeof(SqliteCmdbDbContext))]
-    [Migration("20261217201227_InitialInventory")]
+    [Migration("20261217203147_InitialInventory")]
     partial class InitialInventory
     {
         /// <inheritdoc />
@@ -92,7 +92,7 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("AvailabilityZoneId")
+                    b.Property<Guid>("AvailabilityZoneId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Description")
@@ -141,7 +141,8 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.HasOne("Cmdb.Domain.Inventory.AvailabilityZone", null)
                         .WithMany()
                         .HasForeignKey("AvailabilityZoneId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.VirtualMachine", b =>

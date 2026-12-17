@@ -23,8 +23,8 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
 
     public MachineName Name { get; private set; }
 
-    /// <summary>The zone the VM runs in, if one has been assigned.</summary>
-    public AvailabilityZoneId? AvailabilityZoneId { get; private set; }
+    /// <summary>The zone the VM runs in. Every VM must be in a zone.</summary>
+    public AvailabilityZoneId AvailabilityZoneId { get; private set; }
 
     public string? Environment { get; private set; }
 
@@ -37,21 +37,25 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
 
     public static VirtualMachine Register(
         MachineName name,
-        AvailabilityZoneId? availabilityZoneId,
+        AvailabilityZoneId availabilityZoneId,
         string? environment,
         string? owner,
         string? description)
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        var vm = new VirtualMachine(VirtualMachineId.New(), name) { AvailabilityZoneId = availabilityZoneId };
+        var vm = new VirtualMachine(VirtualMachineId.New(), name);
+        vm.MoveToAvailabilityZone(availabilityZoneId);
         vm.UpdateDetails(environment, owner, description);
         return vm;
     }
 
     public void Rename(MachineName name) => Name = name ?? throw new ArgumentNullException(nameof(name));
 
-    public void MoveToAvailabilityZone(AvailabilityZoneId? availabilityZoneId) => AvailabilityZoneId = availabilityZoneId;
+    public void MoveToAvailabilityZone(AvailabilityZoneId availabilityZoneId) =>
+        AvailabilityZoneId = availabilityZoneId == default
+            ? throw new DomainException("A virtual machine must be in an availability zone.")
+            : availabilityZoneId;
 
     public void UpdateDetails(string? environment, string? owner, string? description)
     {

@@ -89,7 +89,7 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("AvailabilityZoneId")
+                    b.Property<Guid>("AvailabilityZoneId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Description")
@@ -138,7 +138,8 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.HasOne("Cmdb.Domain.Inventory.AvailabilityZone", null)
                         .WithMany()
                         .HasForeignKey("AvailabilityZoneId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.VirtualMachine", b =>
