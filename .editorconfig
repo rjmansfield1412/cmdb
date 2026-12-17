@@ -17,3 +17,7 @@ dotnet_sort_system_directives_first = true
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA2007.severity = none
+
+# EF Core migrations are generated code.
+[src/**/Migrations/*.cs]
+generated_code = true

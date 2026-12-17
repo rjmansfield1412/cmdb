@@ -9,5 +9,6 @@
     <Project Path="tests/Cmdb.Api.Tests/Cmdb.Api.Tests.csproj" />
     <Project Path="tests/Cmdb.Application.Tests/Cmdb.Application.Tests.csproj" />
     <Project Path="tests/Cmdb.Domain.Tests/Cmdb.Domain.Tests.csproj" />
+    <Project Path="tests/Cmdb.Infrastructure.Tests/Cmdb.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>

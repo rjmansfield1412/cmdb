@@ -1,0 +1,29 @@
+# 001: Review
+
+Reviewer: `pdca:reviewer` agent, 2026-12-17, on the staged change after the first green check.
+
+```
+VERDICT: APPROVE
+
+FINDINGS
+- [MINOR] src/Cmdb.Infrastructure/Persistence/Configurations/VirtualMachineConfiguration.cs:15 (also AvailabilityZoneConfiguration.cs:15, SoftwareComponentConfiguration.cs:18) — Case-only renames are silently not persisted. MachineName, AvailabilityZoneName and ComponentVersion override Equals case-insensitively, and EF Core's default ValueComparer for a converted property uses that Equals, so DetectChanges sees `web-01` -> `WEB-01` (or version `2019 cu12` -> `2019 CU12`) as unchanged and skips the UPDATE with no error. Fix: give each converted value-object property an ordinal comparer, and add a RepositoryTests case that renames `web-01` -> `WEB-01` and reloads.
+- [MINOR] docs/pdca/001-domain-and-storage/plan.md (AC 7 and Risks) — Plan text drifted from the code: AC 7 names `IsMachineNameTaken`/`IsZoneNameTaken`, the code provides `GetByNameAsync` plus `InventoryUniquenessService.Ensure*AvailableAsync`; Risks says migrations live in `Persistence/Migrations/Sqlite` but they are in `Persistence/Sqlite/Migrations`.
+- [NIT] src/Cmdb.Domain/Inventory/VirtualMachine.cs:54 — `MoveToAvailabilityZone` (and `Register`) accept any id. An unknown zone only surfaces as a DbUpdateException from the FK. In step 3, have the application use case load the zone first so a missing zone becomes a clean 404/400.
+
+ACCEPTANCE CRITERIA
+1–10 — MET (details in the original review; AC 7 met under different names).
+
+NOTES
+DDD shape is clean: aggregates reference each other only by id, invariants live in the aggregate, value objects are immutable, one repository per aggregate root, EF mapping is fluent-only in Infrastructure.
+No optimistic concurrency token yet; consider a concurrency stamp when step 3 exposes editing.
+```
+
+## Response
+
+- Case-only renames: **fixed**. Added a failing test, confirmed it failed (`Expected "WEB-01", Actual "web-01"`), then added ordinal value comparers in `Converters.cs`. No migration change needed.
+- Plan drift: **fixed** in `plan.md`.
+
+## Follow-ups (step 3)
+
+- Application use cases must check the availability zone exists before assigning it to a VM, returning 404/400 rather than a database error.
+- Add an optimistic concurrency token to `VirtualMachine` and `AvailabilityZone` when editing is exposed over HTTP.
