@@ -1,9 +1,8 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Cmdb.Api.Tests;
 
-public class HealthEndpointTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class HealthEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApiFactory>
 {
     [Fact]
     public async Task Health_returns_ok()
