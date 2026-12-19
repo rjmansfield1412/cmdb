@@ -8,10 +8,10 @@ public readonly record struct VirtualMachineId(Guid Value)
     public override string ToString() => Value.ToString();
 }
 
-/// <summary>Identity of a <see cref="SoftwareComponent"/> within its virtual machine.</summary>
-public readonly record struct SoftwareComponentId(Guid Value)
+/// <summary>Identity of an <see cref="InstalledSoftware"/> entry within its virtual machine.</summary>
+public readonly record struct InstalledSoftwareId(Guid Value)
 {
-    public static SoftwareComponentId New() => new(Guid.CreateVersion7());
+    public static InstalledSoftwareId New() => new(Guid.CreateVersion7());
 
     public override string ToString() => Value.ToString();
 }

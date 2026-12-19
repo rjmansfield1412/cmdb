@@ -34,3 +34,30 @@ Acceptance criteria coverage:
 ## 2026-12-17, after making the availability zone mandatory
 
 `node scripts/check.mjs`: all checks passed. Domain tests 51 (added `A_vm_must_be_in_an_availability_zone`), infrastructure tests 14 (added `Database_rejects_a_vm_in_an_unknown_zone`), API 5, Application 2, web 2.
+
+## 2026-12-19, revision 2 (catalogues, fixed environments, required OS)
+
+`node scripts/check.mjs`: all checks passed.
+
+| Project | Tests |
+| --- | --- |
+| Cmdb.Domain.Tests | 60 passed |
+| Cmdb.Application.Tests | 2 passed |
+| Cmdb.Infrastructure.Tests | 17 passed |
+| Cmdb.Api.Tests | 5 passed |
+| web (Vitest) | 2 passed |
+
+Acceptance criteria (revision 2) coverage:
+
+1. `MachineNameTests`
+2. `VirtualMachineTests.Register_sets_details`, `Zone_environment_and_operating_system_are_required`, `Rename_move_and_change_environment_os_and_details`
+3. `VirtualMachineTests` install, update, uninstall and duplicate cases
+4. `OsCatalogEntryTests`
+5. `ProductCatalogEntryTests`
+6. `AvailabilityZoneTests`
+7. `RepositoryTests` round trips for VMs, zones and both catalogues
+8. `RepositoryTests.Database_rejects_*` (duplicate names and keys, unknown references, duplicate product version)
+9. `InventoryRulesServiceTests.Things_in_use_cannot_be_deleted`, `RepositoryTests.Usage_counts_and_rules_service_block_deleting_things_in_use`
+10. `DependencyInjectionTests`
+11. `DatabaseStartupTests`
+12. `ArchitectureTests` in Domain, Application and Api test projects

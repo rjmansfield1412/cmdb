@@ -3,7 +3,7 @@ using Cmdb.Domain.Common;
 namespace Cmdb.Domain.Inventory;
 
 /// <summary>
-/// The version of a software component as the vendor writes it, for example "10.0.17763" or "2019 CU12".
+/// The version of installed software as the vendor writes it, for example "10.0.17763" or "2019 CU12".
 /// Free-form because vendors don't agree on a format. Compared case-insensitively.
 /// </summary>
 public sealed record ComponentVersion
@@ -14,7 +14,10 @@ public sealed record ComponentVersion
 
     public string Value { get; }
 
-    public static ComponentVersion Create(string? value) => new(Guard.Required(value, MaxLength, "Component version"));
+    /// <summary>Upper-case form used for case-insensitive equality and unique indexes.</summary>
+    public string Normalized => Value.ToUpperInvariant();
+
+    public static ComponentVersion Create(string? value) => new(Guard.Required(value, MaxLength, "Version"));
 
     public bool Equals(ComponentVersion? other) =>
         other is not null && string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);

@@ -1,4 +1,5 @@
 using Cmdb.Application;
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Cmdb.Infrastructure.Persistence;
 using Cmdb.Infrastructure.Persistence.Repositories;
@@ -46,7 +47,9 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CmdbDbContext>());
         services.AddScoped<IVirtualMachineRepository, VirtualMachineRepository>();
         services.AddScoped<IAvailabilityZoneRepository, AvailabilityZoneRepository>();
-        services.AddScoped<InventoryUniquenessService>();
+        services.AddScoped<IOsCatalogRepository, OsCatalogRepository>();
+        services.AddScoped<IProductCatalogRepository, ProductCatalogRepository>();
+        services.AddScoped<InventoryRulesService>();
 
         return services;
     }

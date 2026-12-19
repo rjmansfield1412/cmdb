@@ -31,3 +31,26 @@ No optimistic concurrency token yet; consider a concurrency stamp when step 3 ex
 ## Second review: mandatory availability zone (2026-12-17)
 
 Verdict: **APPROVE**. Domain, EF mapping, regenerated migration (NOT NULL, FK Restrict), tests, plan and glossary all agree the zone is mandatory. One NIT: test helpers keep a nullable `zone` parameter that defaults to a freshly created zone; left as is.
+
+## Third review: revision 2 (2026-12-19)
+
+Verdict: **APPROVE**, with four MINOR and three NIT findings. Summary and response:
+
+| Finding | Response |
+| --- | --- |
+| MINOR: one `SaveChangesAsync` covered three FK deletes, so one FK regressing to Cascade would go unnoticed | Fixed: each delete is saved and asserted separately. |
+| MINOR: `UpdateSoftware` could swap the product under the same id, beyond "version and path" | Fixed: signature is now `(id, version, installPath)`; swapping products is uninstall + install. |
+| MINOR: plan named `Environment` and `VmOperatingSystem`, code has `DeploymentEnvironment` and two properties | Fixed: recorded under "Plan changes" with reasons. |
+| MINOR: OS list ordering comment didn't match the key-based ordering | Fixed: comments now state the real order. Step 3 may sort explicitly in the list query. |
+| NIT: U+001F in user text could collide catalogue keys | Fixed: all guarded text rejects control characters (test added). |
+| NIT: "including case" comment on the raw-SQL unique-index test was wrong | Fixed. |
+| NIT: catalogue uniqueness lives in an Inventory service | Follow-up: consider a `CatalogRulesService` in step 3. |
+
+Full check green after fixes (60 domain, 17 infrastructure, 5 API, 2 application, 2 web tests).
+
+## Follow-ups (step 3)
+
+- Application use cases must call `InventoryRulesService.EnsureReferencesExistAsync` and the uniqueness checks before saving, so users get 400/409 rather than database errors.
+- Consider splitting catalogue uniqueness into a `CatalogRulesService` in `Cmdb.Domain.Catalog`.
+- Consider renaming `ComponentVersion` to `SoftwareVersion` now that "component" is gone from the glossary.
+- Sort the OS catalogue list explicitly (family, name, numeric version) for the UI.

@@ -1,4 +1,5 @@
 using Cmdb.Application;
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,9 +14,19 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
     /// <summary>Shadow column holding the upper-case name, used for case-insensitive lookups and unique indexes.</summary>
     internal const string NormalizedName = "NormalizedName";
 
+    /// <summary>Shadow column holding a catalogue entry's case-insensitive unique key.</summary>
+    internal const string NormalizedKey = "NormalizedKey";
+
+    /// <summary>Shadow column holding an installed version in upper case, for the per-VM unique index.</summary>
+    internal const string NormalizedVersion = "NormalizedVersion";
+
     public DbSet<VirtualMachine> VirtualMachines => Set<VirtualMachine>();
 
     public DbSet<AvailabilityZone> AvailabilityZones => Set<AvailabilityZone>();
+
+    public DbSet<OsCatalogEntry> OsCatalog => Set<OsCatalogEntry>();
+
+    public DbSet<ProductCatalogEntry> ProductCatalog => Set<ProductCatalogEntry>();
 
     async Task IUnitOfWork.SaveChangesAsync(CancellationToken cancellationToken) =>
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -39,19 +50,21 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
     {
         ChangeTracker.DetectChanges();
 
-        foreach (var entry in ChangeTracker.Entries<VirtualMachine>())
-        {
-            if (entry.State is EntityState.Added or EntityState.Modified)
-            {
-                entry.Property<string>(NormalizedName).CurrentValue = entry.Entity.Name.Normalized;
-            }
-        }
+        Stamp<VirtualMachine>(NormalizedName, vm => vm.Name.Normalized);
+        Stamp<AvailabilityZone>(NormalizedName, zone => zone.Name.Normalized);
+        Stamp<OsCatalogEntry>(NormalizedKey, entry => entry.UniqueKey);
+        Stamp<ProductCatalogEntry>(NormalizedKey, entry => entry.UniqueKey);
+        Stamp<InstalledSoftware>(NormalizedVersion, installed => installed.Version.Normalized);
+    }
 
-        foreach (var entry in ChangeTracker.Entries<AvailabilityZone>())
+    private void Stamp<TEntity>(string property, Func<TEntity, string> value)
+        where TEntity : class
+    {
+        foreach (var entry in ChangeTracker.Entries<TEntity>())
         {
             if (entry.State is EntityState.Added or EntityState.Modified)
             {
-                entry.Property<string>(NormalizedName).CurrentValue = entry.Entity.Name.Normalized;
+                entry.Property<string>(property).CurrentValue = value(entry.Entity);
             }
         }
     }

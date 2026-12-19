@@ -1,3 +1,5 @@
+using Cmdb.Domain.Catalog;
+
 namespace Cmdb.Domain.Inventory;
 
 /// <summary>Loads and stores <see cref="VirtualMachine"/> aggregates. Changes are saved by the unit of work.</summary>
@@ -9,6 +11,11 @@ public interface IVirtualMachineRepository
     Task<VirtualMachine?> GetByNameAsync(MachineName name, CancellationToken cancellationToken = default);
 
     Task<int> CountInAvailabilityZoneAsync(AvailabilityZoneId zoneId, CancellationToken cancellationToken = default);
+
+    Task<int> CountRunningOsAsync(OsCatalogEntryId osId, CancellationToken cancellationToken = default);
+
+    /// <summary>Number of VMs with at least one version of the product installed.</summary>
+    Task<int> CountWithProductAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken = default);
 
     void Add(VirtualMachine virtualMachine);
 

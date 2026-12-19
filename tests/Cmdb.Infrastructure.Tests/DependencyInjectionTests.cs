@@ -44,7 +44,7 @@ public sealed class DependencyInjectionTests : IDisposable
         zones.Add(AvailabilityZone.Create(AvailabilityZoneName.Create("UK South"), null));
         await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
         Assert.Single(await zones.ListAsync());
-        Assert.NotNull(scope.ServiceProvider.GetRequiredService<InventoryUniquenessService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<InventoryRulesService>());
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -9,9 +10,13 @@ internal static class Converters
 {
     public static readonly ValueConverter<VirtualMachineId, Guid> VirtualMachineId = new(id => id.Value, value => new VirtualMachineId(value));
 
-    public static readonly ValueConverter<SoftwareComponentId, Guid> SoftwareComponentId = new(id => id.Value, value => new SoftwareComponentId(value));
+    public static readonly ValueConverter<InstalledSoftwareId, Guid> InstalledSoftwareId = new(id => id.Value, value => new InstalledSoftwareId(value));
 
     public static readonly ValueConverter<AvailabilityZoneId, Guid> AvailabilityZoneId = new(id => id.Value, value => new AvailabilityZoneId(value));
+
+    public static readonly ValueConverter<OsCatalogEntryId, Guid> OsCatalogEntryId = new(id => id.Value, value => new OsCatalogEntryId(value));
+
+    public static readonly ValueConverter<ProductCatalogEntryId, Guid> ProductCatalogEntryId = new(id => id.Value, value => new ProductCatalogEntryId(value));
 
     public static readonly ValueConverter<MachineName, string> MachineName = new(name => name.Value, value => Domain.Inventory.MachineName.Create(value));
 

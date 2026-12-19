@@ -1,3 +1,4 @@
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,21 +18,23 @@ internal sealed class VirtualMachineConfiguration : IEntityTypeConfiguration<Vir
         builder.HasIndex(CmdbDbContext.NormalizedName).IsUnique();
 
         builder.Property(v => v.AvailabilityZoneId).HasConversion(Converters.AvailabilityZoneId).IsRequired();
-        builder.HasOne<AvailabilityZone>()
-            .WithMany()
-            .HasForeignKey(v => v.AvailabilityZoneId)
-            .IsRequired()
-            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<AvailabilityZone>().WithMany().HasForeignKey(v => v.AvailabilityZoneId).IsRequired().OnDelete(DeleteBehavior.Restrict);
 
-        builder.Property(v => v.Environment).HasMaxLength(VirtualMachine.EnvironmentMaxLength);
+        builder.Property(v => v.Environment).HasConversion<string>().HasMaxLength(16).IsRequired();
+
+        builder.Property(v => v.OperatingSystemId).HasConversion(Converters.OsCatalogEntryId).IsRequired();
+        builder.HasOne<OsCatalogEntry>().WithMany().HasForeignKey(v => v.OperatingSystemId).IsRequired().OnDelete(DeleteBehavior.Restrict);
+        builder.Property(v => v.OperatingSystemBuild).HasMaxLength(VirtualMachine.BuildMaxLength);
+
         builder.Property(v => v.Owner).HasMaxLength(VirtualMachine.OwnerMaxLength);
         builder.Property(v => v.Description).HasMaxLength(VirtualMachine.DescriptionMaxLength);
 
-        builder.HasMany(v => v.Components)
+        builder.Ignore(v => v.ReferencedProducts);
+        builder.HasMany(v => v.InstalledSoftware)
             .WithOne()
             .HasForeignKey("VirtualMachineId")
             .IsRequired()
             .OnDelete(DeleteBehavior.Cascade);
-        builder.Navigation(v => v.Components).HasField("_components").UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(v => v.InstalledSoftware).HasField("_installedSoftware").UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

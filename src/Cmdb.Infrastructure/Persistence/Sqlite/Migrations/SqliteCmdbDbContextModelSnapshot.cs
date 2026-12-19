@@ -17,6 +17,89 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
+            modelBuilder.Entity("Cmdb.Domain.Catalog.OsCatalogEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Edition")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("EolDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Family")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MajorVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MinorVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Vendor")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedKey")
+                        .IsUnique();
+
+                    b.ToTable("OsCatalog", (string)null);
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Catalog.ProductCatalogEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedKey")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Vendor")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name");
+
+                    b.HasIndex("NormalizedKey")
+                        .IsUnique();
+
+                    b.ToTable("ProductCatalog", (string)null);
+                });
+
             modelBuilder.Entity("Cmdb.Domain.Inventory.AvailabilityZone", b =>
                 {
                     b.Property<Guid>("Id")
@@ -44,7 +127,7 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.ToTable("AvailabilityZones", (string)null);
                 });
 
-            modelBuilder.Entity("Cmdb.Domain.Inventory.SoftwareComponent", b =>
+            modelBuilder.Entity("Cmdb.Domain.Inventory.InstalledSoftware", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
@@ -53,18 +136,12 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
+                    b.Property<string>("NormalizedVersion")
                         .IsRequired()
-                        .HasMaxLength(200)
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Vendor")
-                        .HasMaxLength(200)
+                    b.Property<Guid>("ProductId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Version")
@@ -77,11 +154,12 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("ProductId");
 
-                    b.HasIndex("VirtualMachineId");
+                    b.HasIndex("VirtualMachineId", "ProductId", "NormalizedVersion")
+                        .IsUnique();
 
-                    b.ToTable("SoftwareComponents", (string)null);
+                    b.ToTable("InstalledSoftware", (string)null);
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.VirtualMachine", b =>
@@ -97,7 +175,8 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Environment")
-                        .HasMaxLength(100)
+                        .IsRequired()
+                        .HasMaxLength(16)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
@@ -108,6 +187,13 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.Property<string>("NormalizedName")
                         .IsRequired()
                         .HasMaxLength(63)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OperatingSystemBuild")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OperatingSystemId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Owner")
@@ -121,13 +207,21 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.HasIndex("NormalizedName")
                         .IsUnique();
 
+                    b.HasIndex("OperatingSystemId");
+
                     b.ToTable("VirtualMachines", (string)null);
                 });
 
-            modelBuilder.Entity("Cmdb.Domain.Inventory.SoftwareComponent", b =>
+            modelBuilder.Entity("Cmdb.Domain.Inventory.InstalledSoftware", b =>
                 {
+                    b.HasOne("Cmdb.Domain.Catalog.ProductCatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Cmdb.Domain.Inventory.VirtualMachine", null)
-                        .WithMany("Components")
+                        .WithMany("InstalledSoftware")
                         .HasForeignKey("VirtualMachineId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -140,11 +234,17 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .HasForeignKey("AvailabilityZoneId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Cmdb.Domain.Catalog.OsCatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("OperatingSystemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.VirtualMachine", b =>
                 {
-                    b.Navigation("Components");
+                    b.Navigation("InstalledSoftware");
                 });
 #pragma warning restore 612, 618
         }

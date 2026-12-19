@@ -104,7 +104,9 @@ New glossary terms: **Catalog**, **OS catalogue entry**, **Product catalogue ent
 - (Revision 1) Value objects compare ignoring case, so EF Core missed renames that only changed the case. Added case-sensitive value comparers and a test (found in review). Still applies.
 - (Revision 1, later) The availability zone was made required.
 - (Revision 2) Catalogues for operating systems and products, the fixed environment list, and a required OS with a per-VM build, from Rob's plan review.
+- (Revision 2, during Do) The environment enum is `DeploymentEnvironment`, to avoid clashing with `System.Environment`. The VM's OS is two plain properties (`OperatingSystemId`, `OperatingSystemBuild`) rather than a `VmOperatingSystem` value object, because EF Core can't put a foreign key inside a complex type and nothing else needed the wrapper.
+- (Revision 2, review) `UpdateSoftware` changes only the version and install path; swapping products means uninstall then install. Names and other text reject control characters.
 
 ## Status
 
-Planned (revision 2, awaiting approval)
+Done (revision 2 approved by Rob on 2026-12-19)

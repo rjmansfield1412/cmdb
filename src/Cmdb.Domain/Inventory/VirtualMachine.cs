@@ -1,18 +1,20 @@
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Common;
 
 namespace Cmdb.Domain.Inventory;
 
 /// <summary>
-/// A virtual machine and its software inventory. Aggregate root of the Inventory context.
-/// Uniqueness of the machine name across all VMs is checked by <see cref="InventoryUniquenessService"/>.
+/// A virtual machine: where it runs, which environment it serves, its operating system and the software
+/// installed on it. Aggregate root of the Inventory context. Rules that span aggregates (unique names,
+/// references that must exist) are checked by <see cref="InventoryRulesService"/>.
 /// </summary>
 public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
 {
-    public const int EnvironmentMaxLength = 100;
     public const int OwnerMaxLength = 200;
     public const int DescriptionMaxLength = 1000;
+    public const int BuildMaxLength = 100;
 
-    private readonly List<SoftwareComponent> _components = [];
+    private readonly List<InstalledSoftware> _installedSoftware = [];
 
     private VirtualMachine(VirtualMachineId id, MachineName name)
         : base(id) => Name = name;
@@ -23,22 +25,33 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
 
     public MachineName Name { get; private set; }
 
-    /// <summary>The zone the VM runs in. Every VM must be in a zone.</summary>
+    /// <summary>The zone the VM runs in. Required.</summary>
     public AvailabilityZoneId AvailabilityZoneId { get; private set; }
 
-    public string? Environment { get; private set; }
+    public DeploymentEnvironment Environment { get; private set; }
+
+    /// <summary>The OS catalogue entry this VM runs. Required.</summary>
+    public OsCatalogEntryId OperatingSystemId { get; private set; }
+
+    /// <summary>This VM's own OS build number or kernel version, for example "20348.2849" or "5.14.0-427.el9".</summary>
+    public string? OperatingSystemBuild { get; private set; }
 
     public string? Owner { get; private set; }
 
     public string? Description { get; private set; }
 
-    /// <summary>The VM's software inventory.</summary>
-    public IReadOnlyList<SoftwareComponent> Components => _components.AsReadOnly();
+    /// <summary>The software installed on this VM, other than its operating system.</summary>
+    public IReadOnlyList<InstalledSoftware> InstalledSoftware => _installedSoftware.AsReadOnly();
+
+    /// <summary>The distinct catalogue products this VM uses.</summary>
+    public IReadOnlySet<ProductCatalogEntryId> ReferencedProducts => _installedSoftware.Select(s => s.ProductId).ToHashSet();
 
     public static VirtualMachine Register(
         MachineName name,
         AvailabilityZoneId availabilityZoneId,
-        string? environment,
+        DeploymentEnvironment environment,
+        OsCatalogEntryId operatingSystemId,
+        string? operatingSystemBuild,
         string? owner,
         string? description)
     {
@@ -46,62 +59,69 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
 
         var vm = new VirtualMachine(VirtualMachineId.New(), name);
         vm.MoveToAvailabilityZone(availabilityZoneId);
-        vm.UpdateDetails(environment, owner, description);
+        vm.ChangeEnvironment(environment);
+        vm.ChangeOperatingSystem(operatingSystemId, operatingSystemBuild);
+        vm.UpdateDetails(owner, description);
         return vm;
     }
 
     public void Rename(MachineName name) => Name = name ?? throw new ArgumentNullException(nameof(name));
 
     public void MoveToAvailabilityZone(AvailabilityZoneId availabilityZoneId) =>
-        AvailabilityZoneId = availabilityZoneId == default
-            ? throw new DomainException("A virtual machine must be in an availability zone.")
-            : availabilityZoneId;
+        AvailabilityZoneId = Guard.Reference(availabilityZoneId, "Availability zone");
 
-    public void UpdateDetails(string? environment, string? owner, string? description)
+    public void ChangeEnvironment(DeploymentEnvironment environment) =>
+        Environment = Guard.Defined(environment, "Environment");
+
+    /// <summary>Points the VM at an OS catalogue entry and records its own build, e.g. after an upgrade or patch.</summary>
+    public void ChangeOperatingSystem(OsCatalogEntryId operatingSystemId, string? build)
     {
-        Environment = Guard.Optional(environment, EnvironmentMaxLength, "Environment");
-        Owner = Guard.Optional(owner, OwnerMaxLength, "Owner");
-        Description = Guard.Optional(description, DescriptionMaxLength, "Description");
+        var id = Guard.Reference(operatingSystemId, "Operating system");
+        var validBuild = Guard.Optional(build, BuildMaxLength, "OS build");
+        OperatingSystemId = id;
+        OperatingSystemBuild = validBuild;
     }
 
-    public SoftwareComponentId InstallComponent(SoftwareComponentDetails details)
+    public void UpdateDetails(string? owner, string? description)
     {
-        var valid = SoftwareComponent.Validate(details);
-        EnsureCanHold(valid, replacing: null);
-
-        var component = new SoftwareComponent(SoftwareComponentId.New(), valid);
-        _components.Add(component);
-        return component.Id;
+        var validOwner = Guard.Optional(owner, OwnerMaxLength, "Owner");
+        var validDescription = Guard.Optional(description, DescriptionMaxLength, "Description");
+        Owner = validOwner;
+        Description = validDescription;
     }
 
-    public void UpdateComponent(SoftwareComponentId componentId, SoftwareComponentDetails details)
+    public InstalledSoftwareId InstallSoftware(SoftwareInstallation installation)
     {
-        var component = FindComponent(componentId);
-        var valid = SoftwareComponent.Validate(details);
-        EnsureCanHold(valid, replacing: component);
+        var valid = Inventory.InstalledSoftware.Validate(installation);
+        EnsureNotAlreadyInstalled(valid, replacing: null);
 
-        component.Apply(valid);
+        var installed = new InstalledSoftware(InstalledSoftwareId.New(), valid);
+        _installedSoftware.Add(installed);
+        return installed.Id;
     }
 
-    public void UninstallComponent(SoftwareComponentId componentId) => _components.Remove(FindComponent(componentId));
-
-    private SoftwareComponent FindComponent(SoftwareComponentId componentId) =>
-        _components.SingleOrDefault(c => c.Id == componentId)
-        ?? throw new DomainException($"Virtual machine '{Name}' has no component with id {componentId}.");
-
-    private void EnsureCanHold(SoftwareComponentDetails details, SoftwareComponent? replacing)
+    /// <summary>Changes the version or install path of installed software. To swap products, uninstall and install.</summary>
+    public void UpdateSoftware(InstalledSoftwareId installedSoftwareId, ComponentVersion version, string? installPath)
     {
-        var others = _components.Where(c => !ReferenceEquals(c, replacing)).ToList();
+        var installed = Find(installedSoftwareId);
+        var valid = Inventory.InstalledSoftware.Validate(new SoftwareInstallation(installed.ProductId, version, installPath));
+        EnsureNotAlreadyInstalled(valid, replacing: installed);
 
-        if (others.Any(c => c.IsSameSoftwareAs(details)))
+        installed.Apply(valid);
+    }
+
+    public void UninstallSoftware(InstalledSoftwareId installedSoftwareId) => _installedSoftware.Remove(Find(installedSoftwareId));
+
+    private InstalledSoftware Find(InstalledSoftwareId id) =>
+        _installedSoftware.SingleOrDefault(s => s.Id == id)
+        ?? throw new DomainException($"Virtual machine '{Name}' has no installed software with id {id}.");
+
+    private void EnsureNotAlreadyInstalled(SoftwareInstallation installation, InstalledSoftware? replacing)
+    {
+        if (_installedSoftware.Any(s => !ReferenceEquals(s, replacing) && s.IsSameAs(installation)))
         {
             throw new DomainException(
-                $"{details.Name} {details.Version} is already installed on virtual machine '{Name}'.");
-        }
-
-        if (details.Type == ComponentType.OperatingSystem && others.Any(c => c.Type == ComponentType.OperatingSystem))
-        {
-            throw new DomainException($"Virtual machine '{Name}' already has an operating system.");
+                $"Version {installation.Version} of this product is already installed on virtual machine '{Name}'.");
         }
     }
 }
