@@ -2,6 +2,7 @@ using Cmdb.Application.Search;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Cmdb.Infrastructure.Search;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cmdb.Infrastructure.Tests;
 
@@ -52,11 +53,12 @@ public sealed class SearchTests : IDisposable
         OsCatalogEntryId[]? os = null,
         ProductCatalogEntryId[]? products = null,
         ProductType[]? productTypes = null,
+        ProductCatalogEntryId[]? versionsOf = null,
         VmSortField sort = VmSortField.Name,
         bool descending = false,
         int page = 1,
         int pageSize = 50) =>
-        new(terms ?? [], zones ?? [], environments ?? [], os ?? [], products ?? [], productTypes ?? [], sort, descending, page, pageSize);
+        new(terms ?? [], zones ?? [], environments ?? [], os ?? [], products ?? [], productTypes ?? [], versionsOf ?? [], sort, descending, page, pageSize);
 
     private async Task<string[]> NamesAsync(VirtualMachineSearchCriteria criteria)
     {
@@ -212,5 +214,44 @@ public sealed class SearchTests : IDisposable
 
         // 8.10, then 9.4, then 10.0: versions compare as numbers, not text.
         Assert.Equal(["zz-01", "es-01", "k8s-node-01", "redis-01", "aa-01", "web-01"], await NamesAsync(Criteria(sort: VmSortField.OperatingSystem)));
+    }
+
+    [Fact]
+    public async Task Rows_carry_every_installed_version_of_each_requested_product()
+    {
+        await using var db = _database.NewContext();
+        var page = await new EfVirtualMachineSearch(db).SearchAsync(Criteria(versionsOf: [_redis.Id, _rancher.Id]));
+        var byName = page.Items.ToDictionary(i => i.Name);
+
+        Assert.Equal(["7.2.4"], byName["redis-01"].ProductVersions[_redis.Id.Value]);
+        Assert.Empty(byName["redis-01"].ProductVersions[_rancher.Id.Value]);
+        Assert.Equal(["7.0"], byName["k8s-node-01"].ProductVersions[_redis.Id.Value]);
+        Assert.Equal(["2.9.3"], byName["k8s-node-01"].ProductVersions[_rancher.Id.Value]);
+        Assert.Empty(byName["web-01"].ProductVersions[_redis.Id.Value]);
+    }
+
+    [Fact]
+    public async Task Several_versions_of_one_product_share_a_cell()
+    {
+        await using (var db = _database.NewContext())
+        {
+            var vm = (await db.VirtualMachines.Include(v => v.InstalledSoftware).SingleAsync(v => v.Name == MachineName.Create("redis-01")));
+            vm.InstallSoftware(new SoftwareInstallation(_redis.Id, ComponentVersion.Create("6.2"), null));
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.NewContext();
+        var row = (await new EfVirtualMachineSearch(read).SearchAsync(Criteria(terms: [["REDIS-01"]], versionsOf: [_redis.Id]))).Items.Single();
+
+        Assert.Equal(["6.2", "7.2.4"], row.ProductVersions[_redis.Id.Value]);
+    }
+
+    [Fact]
+    public async Task Rows_carry_no_versions_when_none_are_requested()
+    {
+        await using var db = _database.NewContext();
+        var page = await new EfVirtualMachineSearch(db).SearchAsync(Criteria());
+
+        Assert.All(page.Items, row => Assert.Empty(row.ProductVersions));
     }
 }

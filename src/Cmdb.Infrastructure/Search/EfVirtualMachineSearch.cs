@@ -19,6 +19,9 @@ namespace Cmdb.Infrastructure.Search;
 /// </summary>
 internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachineSearch
 {
+    /// <summary>The shadow foreign key from installed software to its VM (see InstalledSoftwareConfiguration).</summary>
+    private const string InstalledSoftwareVmKey = "VirtualMachineId";
+
     public async Task<SearchPage<VirtualMachineSummaryDto>> SearchAsync(VirtualMachineSearchCriteria criteria, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(criteria);
@@ -66,12 +69,40 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        var versions = await LoadVersionsAsync(page.Select(r => r.Id).ToList(), criteria.VersionsOf, cancellationToken).ConfigureAwait(false);
         var items = page
             .Select(r => new VirtualMachineSummaryDto(
-                r.Id.Value, r.Name.Value, r.ZoneId.Value, r.ZoneName.Value, r.Environment, r.Os.Id.Value, r.Os.DisplayName, r.Build, r.Owner, r.SoftwareCount))
+                r.Id.Value, r.Name.Value, r.ZoneId.Value, r.ZoneName.Value, r.Environment, r.Os.Id.Value, r.Os.DisplayName, r.Build, r.Owner, r.SoftwareCount,
+                VersionsFor(r.Id, criteria.VersionsOf, versions)))
             .ToList();
         return new SearchPage<VirtualMachineSummaryDto>(items, total);
     }
+
+    /// <summary>Every installed version of the requested products on the given VMs, in one query.</summary>
+    private async Task<ILookup<(VirtualMachineId Vm, ProductCatalogEntryId Product), string>> LoadVersionsAsync(
+        List<VirtualMachineId> vmIds, IReadOnlyList<ProductCatalogEntryId> productIds, CancellationToken cancellationToken)
+    {
+        if (vmIds.Count == 0 || productIds.Count == 0)
+        {
+            return Array.Empty<(VirtualMachineId, ProductCatalogEntryId, string)>().ToLookup(v => (v.Item1, v.Item2), v => v.Item3);
+        }
+
+        var products = productIds.ToList();
+        // Straight from the owned table via its foreign key; a SelectMany from VMs would need SQL APPLY, which SQLite lacks.
+        var rows = await db.Set<InstalledSoftware>().AsNoTracking()
+            .Where(s => vmIds.Contains(EF.Property<VirtualMachineId>(s, InstalledSoftwareVmKey)) && products.Contains(s.ProductId))
+            .Select(s => new { VmId = EF.Property<VirtualMachineId>(s, InstalledSoftwareVmKey), s.ProductId, s.Version })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return rows
+            .OrderBy(r => r.Version.Value, StringComparer.OrdinalIgnoreCase)
+            .ToLookup(r => (r.VmId, r.ProductId), r => r.Version.Value);
+    }
+
+    private static Dictionary<Guid, IReadOnlyList<string>> VersionsFor(
+        VirtualMachineId vmId, IReadOnlyList<ProductCatalogEntryId> productIds, ILookup<(VirtualMachineId Vm, ProductCatalogEntryId Product), string> versions) =>
+        productIds.ToDictionary(p => p.Value, p => (IReadOnlyList<string>)versions[(vmId, p)].ToList());
 
     private IQueryable<VirtualMachine> Filter(IQueryable<VirtualMachine> vms, VirtualMachineSearchCriteria criteria)
     {

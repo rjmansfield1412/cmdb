@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Cmdb.Api;
 using Cmdb.Api.Errors;
+using Cmdb.Api.Identity;
 using Cmdb.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,6 +12,7 @@ builder.Services
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<CmdbExceptionHandler>();
 builder.Services.AddOpenApi();
+builder.Services.AddCmdbSessions(builder.Environment);
 builder.Services.AddCmdbApplication();
 builder.Services.AddCmdbPersistence(builder.Configuration);
 
@@ -22,13 +24,14 @@ app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.UseHttpsRedirection();
+app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapControllers();
 
 await app.RunAsync().ConfigureAwait(false);

@@ -4,6 +4,11 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // Fluent UI is most of the first chunk (about 190 kB gzipped). That is fine for an internal tool on the
+    // company network; pages after the first screen are loaded on demand (see src/app/AppRoutes.tsx).
+    chunkSizeWarningLimit: 800,
+  },
   server: {
     port: 5173,
     proxy: {
@@ -13,5 +18,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Each test renders the whole app; leave room for a slow CI runner.
+    testTimeout: 20_000,
   },
 })

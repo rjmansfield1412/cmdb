@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Cmdb.Infrastructure.Persistence.Sqlite;
 
@@ -14,6 +15,14 @@ public sealed class SqliteCmdbDbContext(DbContextOptions<SqliteCmdbDbContext> op
 
     protected override bool IsConstraintViolation(DbUpdateException exception) =>
         exception?.InnerException is SqliteException { SqliteExtendedErrorCode: ConstraintPrimaryKey or ConstraintUnique or ConstraintForeignKey };
+
+    /// <summary>SQLite can't compare or order DateTimeOffset columns, so they are stored as sortable numbers.</summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToBinaryConverter>();
+        base.ConfigureConventions(configurationBuilder);
+    }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

@@ -5,9 +5,16 @@ using System.Text.Json.Serialization;
 
 namespace Cmdb.Api.Tests;
 
-/// <summary>Small helpers for calling the API and creating the reference data a VM needs.</summary>
-internal sealed class ApiClient(HttpClient http)
+/// <summary>
+/// Small helpers for calling the API and creating the reference data a VM needs. Unless told otherwise, the
+/// client signs in (as <see cref="Username"/>) before its first request, keeping the session cookie.
+/// </summary>
+internal sealed class ApiClient(HttpClient http, string? username = "test-user")
 {
+    private bool _signedIn = username is null;
+
+    public string? Username => username;
+
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
     public HttpClient Http => http;
@@ -16,6 +23,13 @@ internal sealed class ApiClient(HttpClient http)
 
     public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body = null)
     {
+        if (!_signedIn)
+        {
+            _signedIn = true;
+            using var signIn = await SendAsync(HttpMethod.Post, "/api/session", new { username });
+            Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        }
+
         using var request = new HttpRequestMessage(method, new Uri(url, UriKind.Relative));
         if (body is not null)
         {

@@ -1,6 +1,8 @@
 using Cmdb.Application;
+using Cmdb.Domain.Audit;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Common;
+using Cmdb.Domain.Identity;
 using Cmdb.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,6 +30,10 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
     public DbSet<OsCatalogEntry> OsCatalog => Set<OsCatalogEntry>();
 
     public DbSet<ProductCatalogEntry> ProductCatalog => Set<ProductCatalogEntry>();
+
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
 
     /// <summary>
     /// Saves for a use case. A unique index or foreign key that refuses the change (two requests racing past
@@ -78,6 +84,7 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
         Stamp<OsCatalogEntry>(NormalizedKey, entry => entry.UniqueKey);
         Stamp<ProductCatalogEntry>(NormalizedKey, entry => entry.UniqueKey);
         Stamp<InstalledSoftware>(NormalizedVersion, installed => installed.Version.Normalized);
+        Stamp<User>(NormalizedName, user => user.Username.Normalized);
     }
 
     private void Stamp<TEntity>(string property, Func<TEntity, string> value)
