@@ -1,3 +1,4 @@
+using Cmdb.Application.Audit;
 using Cmdb.Application.Search;
 using Cmdb.Application.VirtualMachines;
 using Cmdb.Domain.Catalog;
@@ -9,7 +10,7 @@ namespace Cmdb.Api.Controllers;
 /// <summary>Virtual machines: search, registration, one endpoint per kind of change, and deletion.</summary>
 [ApiController]
 [Route("api/virtual-machines")]
-public sealed class VirtualMachinesController(VirtualMachineService virtualMachines, VirtualMachineSearchService search) : ControllerBase
+public sealed class VirtualMachinesController(VirtualMachineService virtualMachines, VirtualMachineSearchService search, AuditLogService auditLog) : ControllerBase
 {
     /// <param name="q">Free text. Every word must match; misspellings are tolerated.</param>
     /// <param name="zone">Zone ids; repeat for "any of".</param>
@@ -17,6 +18,7 @@ public sealed class VirtualMachinesController(VirtualMachineService virtualMachi
     /// <param name="os">OS catalogue entry ids; repeat for "any of".</param>
     /// <param name="product">Product ids installed at any version; repeat for "any of".</param>
     /// <param name="productType">Product types installed; repeat for "any of".</param>
+    /// <param name="versionsOf">Product ids whose installed versions each row should carry (at most 10).</param>
     /// <param name="sort">Name (default), Zone, Environment, OperatingSystem or Owner.</param>
     /// <param name="descending">Sort descending.</param>
     /// <param name="page">Page number from 1.</param>
@@ -30,15 +32,21 @@ public sealed class VirtualMachinesController(VirtualMachineService virtualMachi
         [FromQuery] Guid[]? os,
         [FromQuery] Guid[]? product,
         [FromQuery] ProductType[]? productType,
+        [FromQuery] Guid[]? versionsOf,
         [FromQuery] VmSortField sort = VmSortField.Name,
         [FromQuery] bool descending = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = VirtualMachineSearchService.DefaultPageSize,
         CancellationToken cancellationToken = default) =>
-        search.SearchAsync(new VirtualMachineSearchQuery(q, zone, environment, os, product, productType, sort, descending, page, pageSize), cancellationToken);
+        search.SearchAsync(new VirtualMachineSearchQuery(q, zone, environment, os, product, productType, versionsOf, sort, descending, page, pageSize), cancellationToken);
 
     [HttpGet("{id:guid}")]
     public Task<VirtualMachineDto> Get(Guid id, CancellationToken cancellationToken) => virtualMachines.GetAsync(id, cancellationToken);
+
+    /// <summary>The VM's own changes and its installed software's changes, newest first.</summary>
+    [HttpGet("{id:guid}/history")]
+    public Task<AuditLogPage> History(Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = AuditLogService.DefaultPageSize, CancellationToken cancellationToken = default) =>
+        auditLog.GetVmHistoryAsync(id, page, pageSize, cancellationToken);
 
     [HttpPost]
     public async Task<ActionResult<VirtualMachineDto>> Register(RegisterVmInput input, CancellationToken cancellationToken)

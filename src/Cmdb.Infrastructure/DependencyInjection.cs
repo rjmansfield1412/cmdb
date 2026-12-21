@@ -1,5 +1,8 @@
 using Cmdb.Application;
+using Cmdb.Application.Audit;
 using Cmdb.Application.Search;
+using Cmdb.Domain.Audit;
+using Cmdb.Domain.Identity;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Cmdb.Infrastructure.Persistence;
@@ -53,6 +56,9 @@ public static class DependencyInjection
         services.AddScoped<IProductCatalogRepository, ProductCatalogRepository>();
         services.AddScoped<InventoryRulesService>();
         services.AddScoped<CatalogRulesService>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IAuditLogQuery, EfAuditLogQuery>();
         services.AddScoped<IVirtualMachineSearch, EfVirtualMachineSearch>();
         services.AddScoped<ISearchVocabulary, EfSearchVocabulary>();
 

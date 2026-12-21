@@ -1,4 +1,7 @@
+using Cmdb.Api.Identity;
+using Cmdb.Application.Audit;
 using Cmdb.Application.Catalog;
+using Cmdb.Application.Identity;
 using Cmdb.Application.Search;
 using Cmdb.Application.VirtualMachines;
 using Cmdb.Application.Zones;
@@ -10,6 +13,11 @@ internal static class ApplicationServices
 {
     public static IServiceCollection AddCmdbApplication(this IServiceCollection services)
     {
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddScoped<AuditRecorder>();
+        services.AddScoped<SessionService>();
+        services.AddScoped<AuditLogService>();
         services.AddScoped<ZoneService>();
         services.AddScoped<OsCatalogService>();
         services.AddScoped<ProductCatalogService>();

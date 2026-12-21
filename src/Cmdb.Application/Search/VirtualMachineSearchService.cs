@@ -11,6 +11,7 @@ public sealed record VirtualMachineSearchQuery(
     IReadOnlyList<Guid>? OperatingSystems = null,
     IReadOnlyList<Guid>? Products = null,
     IReadOnlyList<ProductType>? ProductTypes = null,
+    IReadOnlyList<Guid>? VersionsOf = null,
     VmSortField Sort = VmSortField.Name,
     bool Descending = false,
     int Page = 1,
@@ -33,6 +34,7 @@ public sealed class VirtualMachineSearchService(IVirtualMachineSearch search, IS
     public const int MaxPageSize = 200;
     public const int MaxTerms = 10;
     public const int MaxPage = 100_000;
+    public const int MaxVersionColumns = 10;
 
     public async Task<VirtualMachineSearchResult> SearchAsync(VirtualMachineSearchQuery query, CancellationToken cancellationToken = default)
     {
@@ -50,6 +52,12 @@ public sealed class VirtualMachineSearchService(IVirtualMachineSearch search, IS
         if (!Enum.IsDefined(query.Sort))
         {
             throw new RequestValidationException($"Sort '{query.Sort}' is not one of: {string.Join(", ", Enum.GetNames<VmSortField>())}.");
+        }
+
+        var versionsOf = (query.VersionsOf ?? []).Distinct().Select(id => new ProductCatalogEntryId(id)).ToList();
+        if (versionsOf.Count > MaxVersionColumns)
+        {
+            throw new RequestValidationException($"Show the versions of at most {MaxVersionColumns} products at a time.");
         }
 
         var terms = (query.Q ?? string.Empty)
@@ -75,6 +83,7 @@ public sealed class VirtualMachineSearchService(IVirtualMachineSearch search, IS
             (query.OperatingSystems ?? []).Select(id => new OsCatalogEntryId(id)).ToList(),
             (query.Products ?? []).Select(id => new ProductCatalogEntryId(id)).ToList(),
             query.ProductTypes ?? [],
+            versionsOf,
             query.Sort,
             query.Descending,
             query.Page,

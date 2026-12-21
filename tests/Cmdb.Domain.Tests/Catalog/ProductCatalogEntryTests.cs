@@ -35,12 +35,14 @@ public class ProductCatalogEntryTests
     }
 
     [Fact]
-    public void Unique_key_is_vendor_and_name_ignoring_case()
+    public void Unique_key_is_the_name_alone_ignoring_case()
     {
         var a = ProductCatalogEntry.Create(TestData.Iis());
 
         Assert.Equal(a.UniqueKey, ProductCatalogEntry.KeyFor(new ProductDetails("microsoft", "iis", ProductType.Other)));
-        Assert.NotEqual(a.UniqueKey, ProductCatalogEntry.KeyFor(new ProductDetails(null, "IIS", ProductType.Middleware)));
+        Assert.Equal(a.UniqueKey, ProductCatalogEntry.KeyFor(new ProductDetails(null, "IIS", ProductType.Middleware)));
+        Assert.Equal(a.UniqueKey, ProductCatalogEntry.KeyFor(new ProductDetails("Someone else", "Iis", ProductType.Middleware)));
+        Assert.NotEqual(a.UniqueKey, ProductCatalogEntry.KeyFor(new ProductDetails("Microsoft", "IIS Express", ProductType.Middleware)));
     }
 
     [Fact]

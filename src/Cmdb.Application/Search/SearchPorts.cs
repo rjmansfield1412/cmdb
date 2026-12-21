@@ -16,6 +16,7 @@ public enum VmSortField
 /// <summary>
 /// A resolved VM search for the search port. Every entry of <see cref="Terms"/> must match (AND); within
 /// an entry any alternative may match (OR). Alternatives are upper case. Empty filter lists mean "any".
+/// <see cref="VersionsOf"/> names the products whose installed versions each row should carry.
 /// </summary>
 public sealed record VirtualMachineSearchCriteria(
     IReadOnlyList<IReadOnlyList<string>> Terms,
@@ -24,12 +25,16 @@ public sealed record VirtualMachineSearchCriteria(
     IReadOnlyList<OsCatalogEntryId> OperatingSystems,
     IReadOnlyList<ProductCatalogEntryId> Products,
     IReadOnlyList<ProductType> ProductTypes,
+    IReadOnlyList<ProductCatalogEntryId> VersionsOf,
     VmSortField Sort,
     bool Descending,
     int Page,
     int PageSize);
 
-/// <summary>One row of a VM search result.</summary>
+/// <summary>
+/// One row of a VM search result. <see cref="ProductVersions"/> has a key for each requested product, holding
+/// every version of it installed on this VM: empty when it isn't installed, several when several are.
+/// </summary>
 public sealed record VirtualMachineSummaryDto(
     Guid Id,
     string Name,
@@ -40,7 +45,8 @@ public sealed record VirtualMachineSummaryDto(
     string OperatingSystem,
     string? OperatingSystemBuild,
     string? Owner,
-    int SoftwareCount);
+    int SoftwareCount,
+    IReadOnlyDictionary<Guid, IReadOnlyList<string>> ProductVersions);
 
 public sealed record SearchPage<T>(IReadOnlyList<T> Items, int TotalCount);
 

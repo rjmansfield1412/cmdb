@@ -28,4 +28,22 @@ public class ArchitectureTests
         var references = DomainAssembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty);
         Assert.DoesNotContain(references, name => name.StartsWith(forbiddenPrefix, StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("Cmdb.Domain.Inventory")]
+    [InlineData("Cmdb.Domain.Catalog")]
+    public void Inventory_and_catalog_do_not_depend_on_identity_or_audit(string contextNamespace)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var types = DomainAssembly.GetTypes().Where(t => t.Namespace == contextNamespace).ToList();
+        Assert.NotEmpty(types);
+
+        var used = types.SelectMany(t =>
+            t.GetFields(all).Select(f => f.FieldType)
+                .Concat(t.GetProperties(all).Select(p => p.PropertyType))
+                .Concat(t.GetMethods(all).SelectMany(m => m.GetParameters().Select(p => p.ParameterType).Append(m.ReturnType)))
+                .Concat(t.GetConstructors(all).SelectMany(c => c.GetParameters().Select(p => p.ParameterType))));
+
+        Assert.DoesNotContain(used, type => type.Namespace is "Cmdb.Domain.Identity" or "Cmdb.Domain.Audit");
+    }
 }

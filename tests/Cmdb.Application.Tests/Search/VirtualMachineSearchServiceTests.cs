@@ -47,6 +47,17 @@ public class VirtualMachineSearchServiceTests
         await Assert.ThrowsAsync<RequestValidationException>(() => Service.SearchAsync(new VirtualMachineSearchQuery(Page: page, PageSize: pageSize)));
 
     [Fact]
+    public async Task Versions_of_chosen_products_pass_through_and_are_capped_at_ten()
+    {
+        var redis = Guid.NewGuid();
+        await Service.SearchAsync(new VirtualMachineSearchQuery(VersionsOf: [redis, redis]));
+        Assert.Equal([new Cmdb.Domain.Catalog.ProductCatalogEntryId(redis)], Assert.Single(_search.Calls).VersionsOf);
+
+        await Assert.ThrowsAsync<RequestValidationException>(() =>
+            Service.SearchAsync(new VirtualMachineSearchQuery(VersionsOf: Enumerable.Range(0, 11).Select(_ => Guid.NewGuid()).ToList())));
+    }
+
+    [Fact]
     public async Task Too_many_words_are_rejected() =>
         await Assert.ThrowsAsync<RequestValidationException>(() => Service.SearchAsync(new VirtualMachineSearchQuery(Q: "a b c d e f g h i j k")));
 

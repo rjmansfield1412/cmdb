@@ -1,4 +1,6 @@
+using Cmdb.Domain.Audit;
 using Cmdb.Domain.Catalog;
+using Cmdb.Domain.Identity;
 using Cmdb.Domain.Inventory;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -18,6 +20,12 @@ internal static class Converters
 
     public static readonly ValueConverter<ProductCatalogEntryId, Guid> ProductCatalogEntryId = new(id => id.Value, value => new ProductCatalogEntryId(value));
 
+    public static readonly ValueConverter<UserId, Guid> UserId = new(id => id.Value, value => new UserId(value));
+
+    public static readonly ValueConverter<AuditEntryId, Guid> AuditEntryId = new(id => id.Value, value => new AuditEntryId(value));
+
+    public static readonly ValueConverter<Username, string> Username = new(name => name.Value, value => Domain.Identity.Username.Create(value));
+
     public static readonly ValueConverter<MachineName, string> MachineName = new(name => name.Value, value => Domain.Inventory.MachineName.Create(value));
 
     public static readonly ValueConverter<AvailabilityZoneName, string> AvailabilityZoneName = new(name => name.Value, value => Domain.Inventory.AvailabilityZoneName.Create(value));
@@ -29,6 +37,8 @@ internal static class Converters
     public static readonly ValueComparer<MachineName> MachineNameComparer = OrdinalComparer<MachineName>(name => name.Value);
 
     public static readonly ValueComparer<AvailabilityZoneName> AvailabilityZoneNameComparer = OrdinalComparer<AvailabilityZoneName>(name => name.Value);
+
+    public static readonly ValueComparer<Username> UsernameComparer = OrdinalComparer<Username>(name => name.Value);
 
     public static readonly ValueComparer<ComponentVersion> ComponentVersionComparer = OrdinalComparer<ComponentVersion>(version => version.Value);
 

@@ -1,3 +1,5 @@
+using Cmdb.Application.Audit;
+using Cmdb.Domain.Audit;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 
@@ -13,7 +15,8 @@ public sealed class VirtualMachineService(
     IOsCatalogRepository osCatalog,
     IProductCatalogRepository productCatalog,
     InventoryRulesService rules,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    AuditRecorder audit)
 {
     public async Task<VirtualMachineDto> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await ToDtoAsync(await LoadAsync(id, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
@@ -34,6 +37,7 @@ public sealed class VirtualMachineService(
         await rules.EnsureMachineNameIsAvailableAsync(name, null, cancellationToken).ConfigureAwait(false);
         await rules.EnsureReferencesExistAsync(vm, cancellationToken).ConfigureAwait(false);
         virtualMachines.Add(vm);
+        RecordVm(AuditAction.Created, vm, "Registered");
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
@@ -45,37 +49,39 @@ public sealed class VirtualMachineService(
 
         await rules.EnsureMachineNameIsAvailableAsync(name, vm.Id, cancellationToken).ConfigureAwait(false);
         vm.Rename(name);
+        RecordVm(AuditAction.Updated, vm, "Renamed");
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<VirtualMachineDto> MoveToZoneAsync(Guid id, MoveVmInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(id, vm => vm.MoveToAvailabilityZone(new AvailabilityZoneId(input.ZoneId)), checkReferences: true, cancellationToken);
+        return ChangeAsync(id, vm => vm.MoveToAvailabilityZone(new AvailabilityZoneId(input.ZoneId)), checkReferences: true, "Moved to another zone", cancellationToken);
     }
 
     public Task<VirtualMachineDto> ChangeEnvironmentAsync(Guid id, ChangeEnvironmentInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(id, vm => vm.ChangeEnvironment(input.Environment), checkReferences: false, cancellationToken);
+        return ChangeAsync(id, vm => vm.ChangeEnvironment(input.Environment), checkReferences: false, "Environment changed", cancellationToken);
     }
 
     public Task<VirtualMachineDto> ChangeOperatingSystemAsync(Guid id, ChangeOperatingSystemInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(id, vm => vm.ChangeOperatingSystem(new OsCatalogEntryId(input.OperatingSystemId), input.Build), checkReferences: true, cancellationToken);
+        return ChangeAsync(id, vm => vm.ChangeOperatingSystem(new OsCatalogEntryId(input.OperatingSystemId), input.Build), checkReferences: true, "Operating system changed", cancellationToken);
     }
 
     public Task<VirtualMachineDto> UpdateDetailsAsync(Guid id, UpdateVmDetailsInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(id, vm => vm.UpdateDetails(input.Owner, input.Description), checkReferences: false, cancellationToken);
+        return ChangeAsync(id, vm => vm.UpdateDetails(input.Owner, input.Description), checkReferences: false, "Owner and description changed", cancellationToken);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
         virtualMachines.Remove(vm);
+        RecordVm(AuditAction.Deleted, vm, "Deleted");
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -89,6 +95,8 @@ public sealed class VirtualMachineService(
             new SoftwareInstallation(new ProductCatalogEntryId(input.ProductId), ComponentVersion.Create(input.Version), input.InstallPath));
 
         await rules.EnsureReferencesExistAsync(vm, cancellationToken).ConfigureAwait(false);
+        var label = await SoftwareLabelAsync(vm, softwareId, cancellationToken).ConfigureAwait(false);
+        RecordSoftware(AuditAction.Created, vm, softwareId, label, $"Installed {label}");
         return (softwareId.Value, await SaveAsync(vm, cancellationToken).ConfigureAwait(false));
     }
 
@@ -99,17 +107,22 @@ public sealed class VirtualMachineService(
         var installedId = FindSoftware(vm, softwareId);
 
         vm.UpdateSoftware(installedId, ComponentVersion.Create(input.Version), input.InstallPath);
+        var label = await SoftwareLabelAsync(vm, installedId, cancellationToken).ConfigureAwait(false);
+        RecordSoftware(AuditAction.Updated, vm, installedId, label, "Version or install path changed");
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<VirtualMachineDto> UninstallSoftwareAsync(Guid id, Guid softwareId, CancellationToken cancellationToken = default)
     {
         var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
-        vm.UninstallSoftware(FindSoftware(vm, softwareId));
+        var installedId = FindSoftware(vm, softwareId);
+        var label = await SoftwareLabelAsync(vm, installedId, cancellationToken).ConfigureAwait(false);
+        vm.UninstallSoftware(installedId);
+        RecordSoftware(AuditAction.Deleted, vm, installedId, label, $"Uninstalled {label}");
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<VirtualMachineDto> ChangeAsync(Guid id, Action<VirtualMachine> change, bool checkReferences, CancellationToken cancellationToken)
+    private async Task<VirtualMachineDto> ChangeAsync(Guid id, Action<VirtualMachine> change, bool checkReferences, string summary, CancellationToken cancellationToken)
     {
         var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
         change(vm);
@@ -118,6 +131,8 @@ public sealed class VirtualMachineService(
             await rules.EnsureReferencesExistAsync(vm, cancellationToken).ConfigureAwait(false);
         }
 
+        RecordVm(AuditAction.Updated, vm, summary);
+
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
@@ -125,6 +140,20 @@ public sealed class VirtualMachineService(
     {
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return await ToDtoAsync(vm, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void RecordVm(AuditAction action, VirtualMachine vm, string summary) =>
+        audit.Record(action, AuditItemType.VirtualMachine, vm.Id.Value, vm.Name.Value, summary, vm.Id.Value);
+
+    private void RecordSoftware(AuditAction action, VirtualMachine vm, InstalledSoftwareId softwareId, string label, string summary) =>
+        audit.Record(action, AuditItemType.InstalledSoftware, softwareId.Value, label, summary, vm.Id.Value);
+
+    /// <summary>For example "Redis 7.2.4".</summary>
+    private async Task<string> SoftwareLabelAsync(VirtualMachine vm, InstalledSoftwareId softwareId, CancellationToken cancellationToken)
+    {
+        var installed = vm.InstalledSoftware.Single(s => s.Id == softwareId);
+        var product = await productCatalog.GetByIdAsync(installed.ProductId, cancellationToken).ConfigureAwait(false);
+        return $"{product?.Name ?? installed.ProductId.ToString()} {installed.Version}";
     }
 
     private async Task<VirtualMachine> LoadAsync(Guid id, CancellationToken cancellationToken) =>

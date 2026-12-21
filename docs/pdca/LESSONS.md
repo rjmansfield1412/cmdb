@@ -11,4 +11,5 @@ Lessons learned at the end of each PDCA cycle. The Plan step reads this file bef
 - **Case-insensitive matching in SQL needs a Unicode-aware upper()**: SQLite's `upper()`/`lower()` only fold ASCII, so compare against .NET-normalized shadow columns or a registered function, and test with an accented value (`José Müller`). (from 002)
 - **Sort keys must match across views**: when two places sort the same thing (the catalogue list and a search column), use the same keys, and test with values that sort differently as text and as numbers (9 against 10). (from 002)
 - **Write the tests for a layer before its code, even when the shape seems obvious**: in 002 the Application and Api code came first and the tests after; the review then found untested orderings. Write the failing test file first. (from 002)
-
+- **A field copied from other fields needs room for all of them**: when one value is built from others (a display name, a label, an audit entry's item name), size its limit from the sum of the sources' limits, and test with every source at its maximum. (from 003)
+- **Check what happens to an auth cookie that outlives its data**: a cookie can name a user the database no longer has; validate the principal on each request so it becomes a 401, not a confusing error further in. (from 003)

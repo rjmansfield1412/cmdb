@@ -4,7 +4,7 @@ namespace Cmdb.Domain.Catalog;
 
 /// <summary>
 /// A software product other than an operating system (for example IIS or Apache Tomcat), maintained by administrators.
-/// Aggregate root of the Catalog context. Unique by vendor and name, ignoring case.
+/// Aggregate root of the Catalog context. Unique by name alone, ignoring case, whatever the vendor.
 /// </summary>
 public sealed class ProductCatalogEntry : AggregateRoot<ProductCatalogEntryId>
 {
@@ -23,7 +23,7 @@ public sealed class ProductCatalogEntry : AggregateRoot<ProductCatalogEntryId>
     public ProductType Type { get; private set; }
 
     /// <summary>Case-insensitive identity used to keep the catalogue free of duplicates.</summary>
-    public string UniqueKey => Guard.Key(Vendor, Name);
+    public string UniqueKey => Guard.Key(Name);
 
     public static ProductCatalogEntry Create(ProductDetails details)
     {
@@ -36,7 +36,7 @@ public sealed class ProductCatalogEntry : AggregateRoot<ProductCatalogEntryId>
     public static string KeyFor(ProductDetails details)
     {
         var valid = Validate(details);
-        return Guard.Key(valid.Vendor, valid.Name);
+        return Guard.Key(valid.Name);
     }
 
     public void Revise(ProductDetails details)

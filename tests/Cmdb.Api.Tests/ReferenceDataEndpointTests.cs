@@ -204,6 +204,7 @@ public class ReferenceDataEndpointTests(CmdbApiFactory factory) : IClassFixture<
                 "/api/virtual-machines/{id}/name", "/api/virtual-machines/{id}/zone", "/api/virtual-machines/{id}/environment",
                 "/api/virtual-machines/{id}/operating-system", "/api/virtual-machines/{id}/details",
                 "/api/virtual-machines/{id}/software", "/api/virtual-machines/{id}/software/{softwareId}",
+                "/api/virtual-machines/{id}/history", "/api/session", "/api/audit",
             },
             paths);
     }

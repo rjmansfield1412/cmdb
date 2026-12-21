@@ -28,6 +28,7 @@ public class CatalogRulesServiceTests
         _db.Products.Add(iis);
 
         await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureProductIsUniqueAsync(new ProductDetails("microsoft", "iis", ProductType.Middleware), null));
+        await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureProductIsUniqueAsync(new ProductDetails("Another vendor", "IIS", ProductType.Middleware), null));
         await Rules.EnsureProductIsUniqueAsync(Iis(), iis.Id);
         await Rules.EnsureProductIsUniqueAsync(new ProductDetails("SUSE", "Rancher", ProductType.ContainerPlatform), null);
     }

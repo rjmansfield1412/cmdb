@@ -1,3 +1,5 @@
+using Cmdb.Application.Audit;
+using Cmdb.Domain.Audit;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 
@@ -8,7 +10,8 @@ public sealed class ProductCatalogService(
     IProductCatalogRepository productCatalog,
     CatalogRulesService catalogRules,
     InventoryRulesService inventoryRules,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    AuditRecorder audit)
 {
     /// <param name="type">Only products of this type, or all products when null.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
@@ -31,6 +34,7 @@ public sealed class ProductCatalogService(
 
         await catalogRules.EnsureProductIsUniqueAsync(details, null, cancellationToken).ConfigureAwait(false);
         productCatalog.Add(entry);
+        Record(AuditAction.Created, entry, "Created");
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ProductDto.From(entry);
     }
@@ -45,6 +49,7 @@ public sealed class ProductCatalogService(
         _ = ProductCatalogEntry.KeyFor(details);
         await catalogRules.EnsureProductIsUniqueAsync(details, entry.Id, cancellationToken).ConfigureAwait(false);
         entry.Revise(details);
+        Record(AuditAction.Updated, entry, "Edited");
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ProductDto.From(entry);
     }
@@ -54,8 +59,12 @@ public sealed class ProductCatalogService(
         var entry = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
         await inventoryRules.EnsureProductCanBeDeletedAsync(entry.Id, cancellationToken).ConfigureAwait(false);
         productCatalog.Remove(entry);
+        Record(AuditAction.Deleted, entry, "Deleted");
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private void Record(AuditAction action, ProductCatalogEntry entry, string summary) =>
+        audit.Record(action, AuditItemType.ProductCatalogEntry, entry.Id.Value, entry.Name, summary);
 
     private async Task<ProductCatalogEntry> LoadAsync(Guid id, CancellationToken cancellationToken) =>
         await productCatalog.GetByIdAsync(new ProductCatalogEntryId(id), cancellationToken).ConfigureAwait(false)
