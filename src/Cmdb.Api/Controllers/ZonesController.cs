@@ -1,0 +1,32 @@
+using Cmdb.Application.Zones;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Cmdb.Api.Controllers;
+
+[ApiController]
+[Route("api/zones")]
+public sealed class ZonesController(ZoneService zones) : ControllerBase
+{
+    [HttpGet]
+    public Task<IReadOnlyList<ZoneDto>> List(CancellationToken cancellationToken) => zones.ListAsync(cancellationToken);
+
+    [HttpGet("{id:guid}")]
+    public Task<ZoneDto> Get(Guid id, CancellationToken cancellationToken) => zones.GetAsync(id, cancellationToken);
+
+    [HttpPost]
+    public async Task<ActionResult<ZoneDto>> Create(ZoneInput input, CancellationToken cancellationToken)
+    {
+        var zone = await zones.CreateAsync(input, cancellationToken).ConfigureAwait(false);
+        return CreatedAtAction(nameof(Get), new { id = zone.Id }, zone);
+    }
+
+    [HttpPut("{id:guid}")]
+    public Task<ZoneDto> Update(Guid id, ZoneInput input, CancellationToken cancellationToken) => zones.UpdateAsync(id, input, cancellationToken);
+
+    [HttpDelete("{id:guid}")]
+    public async Task<NoContentResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        await zones.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
+        return NoContent();
+    }
+}

@@ -1,0 +1,205 @@
+using Cmdb.Application.Search;
+using Cmdb.Domain.Catalog;
+using Cmdb.Domain.Inventory;
+using Cmdb.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cmdb.Infrastructure.Search;
+
+// These rules target in-memory string handling. Here the calls are LINQ that EF Core turns into SQL
+// (upper(), instr(), COUNT): culture overloads and StringComparison arguments can't be translated, and
+// the search terms arrive already upper-cased.
+#pragma warning disable CA1304, CA1311, CA1862, CA1826
+
+/// <summary>
+/// VM search with provider-neutral LINQ: every term is a case-insensitive substring match over the VM's own
+/// fields, its OS entry and its installed software. Upper-case shadow columns are used where they exist;
+/// other text is upper-cased in the query (on SQLite with <see cref="Persistence.Sqlite.SqliteFunctions"/>, so
+/// accented letters fold too). A provider with a better text engine can replace this class.
+/// </summary>
+internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachineSearch
+{
+    public async Task<SearchPage<VirtualMachineSummaryDto>> SearchAsync(VirtualMachineSearchCriteria criteria, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(criteria);
+
+        var vms = Filter(db.VirtualMachines.AsNoTracking(), criteria);
+        foreach (var alternatives in criteria.Terms)
+        {
+            vms = MatchTerm(vms, alternatives.ToList());
+        }
+
+        var rows =
+            from v in vms
+            join z in db.AvailabilityZones on v.AvailabilityZoneId equals z.Id
+            join o in db.OsCatalog on v.OperatingSystemId equals o.Id
+            select new Row
+            {
+                Id = v.Id,
+                Name = v.Name,
+                NormalizedName = EF.Property<string>(v, CmdbDbContext.NormalizedName),
+                ZoneId = z.Id,
+                ZoneName = z.Name,
+                ZoneSortName = EF.Property<string>(z, CmdbDbContext.NormalizedName),
+                Environment = v.Environment,
+                EnvironmentOrder =
+                    v.Environment == DeploymentEnvironment.Production ? 1 :
+                    v.Environment == DeploymentEnvironment.Staging ? 2 :
+                    v.Environment == DeploymentEnvironment.Test ? 3 : 4,
+                Os = o,
+                OsSortName = o.Name.ToUpper(),
+                OsSortEdition = o.Edition == null ? null : o.Edition.ToUpper(),
+                OsSortMajorLength = o.MajorVersion.Length,
+                OsSortMajor = o.MajorVersion,
+                OsSortMinorLength = o.MinorVersion == null ? 0 : o.MinorVersion.Length,
+                OsSortMinor = o.MinorVersion,
+                Build = v.OperatingSystemBuild,
+                Owner = v.Owner,
+                OwnerSort = v.Owner == null ? null : v.Owner.ToUpper(),
+                SoftwareCount = v.InstalledSoftware.Count(),
+            };
+
+        var total = await rows.CountAsync(cancellationToken).ConfigureAwait(false);
+        var page = await Sort(rows, criteria.Sort, criteria.Descending)
+            .Skip((criteria.Page - 1) * criteria.PageSize)
+            .Take(criteria.PageSize)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var items = page
+            .Select(r => new VirtualMachineSummaryDto(
+                r.Id.Value, r.Name.Value, r.ZoneId.Value, r.ZoneName.Value, r.Environment, r.Os.Id.Value, r.Os.DisplayName, r.Build, r.Owner, r.SoftwareCount))
+            .ToList();
+        return new SearchPage<VirtualMachineSummaryDto>(items, total);
+    }
+
+    private IQueryable<VirtualMachine> Filter(IQueryable<VirtualMachine> vms, VirtualMachineSearchCriteria criteria)
+    {
+        if (criteria.Zones.Count > 0)
+        {
+            var zones = criteria.Zones.ToList();
+            vms = vms.Where(v => zones.Contains(v.AvailabilityZoneId));
+        }
+
+        if (criteria.Environments.Count > 0)
+        {
+            var environments = criteria.Environments.ToList();
+            vms = vms.Where(v => environments.Contains(v.Environment));
+        }
+
+        if (criteria.OperatingSystems.Count > 0)
+        {
+            var os = criteria.OperatingSystems.ToList();
+            vms = vms.Where(v => os.Contains(v.OperatingSystemId));
+        }
+
+        if (criteria.Products.Count > 0)
+        {
+            var products = criteria.Products.ToList();
+            vms = vms.Where(v => v.InstalledSoftware.Any(s => products.Contains(s.ProductId)));
+        }
+
+        if (criteria.ProductTypes.Count > 0)
+        {
+            var types = criteria.ProductTypes.ToList();
+            var productIds = db.ProductCatalog.Where(p => types.Contains(p.Type)).Select(p => p.Id);
+            vms = vms.Where(v => v.InstalledSoftware.Any(s => productIds.Contains(s.ProductId)));
+        }
+
+        return vms;
+    }
+
+    private IQueryable<VirtualMachine> MatchTerm(IQueryable<VirtualMachine> vms, List<string> alternatives)
+    {
+        var matchingOs = db.OsCatalog
+            .Where(o => alternatives.Any(a =>
+                o.Vendor.ToUpper().Contains(a) ||
+                o.Name.ToUpper().Contains(a) ||
+                (o.Edition != null && o.Edition.ToUpper().Contains(a))))
+            .Select(o => o.Id);
+
+        var matchingProducts = db.ProductCatalog
+            .Where(p => alternatives.Any(a =>
+                p.Name.ToUpper().Contains(a) ||
+                (p.Vendor != null && p.Vendor.ToUpper().Contains(a))))
+            .Select(p => p.Id);
+
+        return vms.Where(v =>
+            alternatives.Any(a =>
+                EF.Property<string>(v, CmdbDbContext.NormalizedName).Contains(a) ||
+                (v.Owner != null && v.Owner.ToUpper().Contains(a)) ||
+                (v.Description != null && v.Description.ToUpper().Contains(a)) ||
+                (v.OperatingSystemBuild != null && v.OperatingSystemBuild.ToUpper().Contains(a))) ||
+            matchingOs.Contains(v.OperatingSystemId) ||
+            v.InstalledSoftware.Any(s =>
+                matchingProducts.Contains(s.ProductId) ||
+                alternatives.Any(a => EF.Property<string>(s, CmdbDbContext.NormalizedVersion).Contains(a))));
+    }
+
+    private static IQueryable<Row> Sort(IQueryable<Row> rows, VmSortField sort, bool descending)
+    {
+        IOrderedQueryable<Row> ordered = (sort, descending) switch
+        {
+            (VmSortField.Zone, false) => rows.OrderBy(r => r.ZoneSortName),
+            (VmSortField.Zone, true) => rows.OrderByDescending(r => r.ZoneSortName),
+            (VmSortField.Environment, false) => rows.OrderBy(r => r.EnvironmentOrder),
+            (VmSortField.Environment, true) => rows.OrderByDescending(r => r.EnvironmentOrder),
+            // Versions sort by length, then text, which puts whole numbers in numeric order (9 before 10) without provider-specific SQL.
+            (VmSortField.OperatingSystem, false) => rows.OrderBy(r => r.OsSortName).ThenBy(r => r.OsSortEdition)
+                .ThenBy(r => r.OsSortMajorLength).ThenBy(r => r.OsSortMajor).ThenBy(r => r.OsSortMinorLength).ThenBy(r => r.OsSortMinor),
+            (VmSortField.OperatingSystem, true) => rows.OrderByDescending(r => r.OsSortName).ThenByDescending(r => r.OsSortEdition)
+                .ThenByDescending(r => r.OsSortMajorLength).ThenByDescending(r => r.OsSortMajor).ThenByDescending(r => r.OsSortMinorLength).ThenByDescending(r => r.OsSortMinor),
+            (VmSortField.Owner, false) => rows.OrderBy(r => r.OwnerSort),
+            (VmSortField.Owner, true) => rows.OrderByDescending(r => r.OwnerSort),
+            (_, false) => rows.OrderBy(r => r.NormalizedName),
+            (_, true) => rows.OrderByDescending(r => r.NormalizedName),
+        };
+
+        // Machine names are unique, so they make every order stable for paging.
+        return sort == VmSortField.Name
+            ? ordered
+            : descending ? ordered.ThenByDescending(r => r.NormalizedName) : ordered.ThenBy(r => r.NormalizedName);
+    }
+
+    private sealed class Row
+    {
+        public VirtualMachineId Id { get; init; }
+
+        public MachineName Name { get; init; } = null!;
+
+        public string NormalizedName { get; init; } = string.Empty;
+
+        public AvailabilityZoneId ZoneId { get; init; }
+
+        public AvailabilityZoneName ZoneName { get; init; } = null!;
+
+        public string ZoneSortName { get; init; } = string.Empty;
+
+        public DeploymentEnvironment Environment { get; init; }
+
+        public int EnvironmentOrder { get; init; }
+
+        public OsCatalogEntry Os { get; init; } = null!;
+
+        public string OsSortName { get; init; } = string.Empty;
+
+        public string? OsSortEdition { get; init; }
+
+        public int OsSortMajorLength { get; init; }
+
+        public string OsSortMajor { get; init; } = string.Empty;
+
+        public int OsSortMinorLength { get; init; }
+
+        public string? OsSortMinor { get; init; }
+
+        public string? Build { get; init; }
+
+        public string? Owner { get; init; }
+
+        public string? OwnerSort { get; init; }
+
+        public int SoftwareCount { get; init; }
+    }
+}
+#pragma warning restore CA1304, CA1311, CA1862, CA1826

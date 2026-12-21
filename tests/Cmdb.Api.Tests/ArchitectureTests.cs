@@ -14,4 +14,14 @@ public class ArchitectureTests
         var references = Assembly.Load(assemblyName).GetReferencedAssemblies().Select(a => a.Name ?? string.Empty);
         Assert.DoesNotContain(references, name => name.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Controllers_depend_only_on_application_use_cases()
+    {
+        var controllers = typeof(Program).Assembly.GetTypes().Where(t => t.Name.EndsWith("Controller", StringComparison.Ordinal) && !t.IsAbstract).ToList();
+        Assert.NotEmpty(controllers);
+
+        var dependencies = controllers.SelectMany(c => c.GetConstructors().SelectMany(ctor => ctor.GetParameters())).Select(p => p.ParameterType);
+        Assert.All(dependencies, type => Assert.StartsWith("Cmdb.Application.", type.FullName, StringComparison.Ordinal));
+    }
 }

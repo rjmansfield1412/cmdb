@@ -83,7 +83,7 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
 
                     b.Property<string>("Type")
                         .IsRequired()
-                        .HasMaxLength(16)
+                        .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Vendor")

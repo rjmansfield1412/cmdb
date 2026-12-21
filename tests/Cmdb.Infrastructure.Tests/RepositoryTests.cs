@@ -324,9 +324,9 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal(1, await vms.CountWithProductAsync(iis.Id));
         Assert.Equal(0, await vms.CountWithProductAsync(unusedProduct.Id));
 
-        await Assert.ThrowsAsync<DomainException>(() => rules.EnsureZoneCanBeDeletedAsync(zone.Id));
-        await Assert.ThrowsAsync<DomainException>(() => rules.EnsureOsEntryCanBeDeletedAsync(os.Id));
-        await Assert.ThrowsAsync<DomainException>(() => rules.EnsureProductCanBeDeletedAsync(iis.Id));
+        await Assert.ThrowsAsync<DomainConflictException>(() => rules.EnsureZoneCanBeDeletedAsync(zone.Id));
+        await Assert.ThrowsAsync<DomainConflictException>(() => rules.EnsureOsEntryCanBeDeletedAsync(os.Id));
+        await Assert.ThrowsAsync<DomainConflictException>(() => rules.EnsureProductCanBeDeletedAsync(iis.Id));
         await rules.EnsureProductCanBeDeletedAsync(unusedProduct.Id);
 
         // Foreign keys are the second line of defence: each one blocks its own delete.

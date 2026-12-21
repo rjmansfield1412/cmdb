@@ -15,6 +15,7 @@ public sealed class SqliteTestDatabase : IDisposable
     public SqliteTestDatabase()
     {
         _connection.Open();
+        SqliteFunctions.Register(_connection); // EF Core doesn't see this already-open connection being opened.
         using var db = NewContext();
         db.Database.Migrate();
     }

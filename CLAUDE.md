@@ -64,14 +64,29 @@ Two bounded contexts: **Catalog** (`Cmdb.Domain.Catalog`, reference data adminis
 | OS family | Windows, Linux or Unix. |
 | Build | A VM's own OS build or kernel version (`OperatingSystemBuild`), e.g. `20348.2849` or `5.14.0-427.el9`. |
 | Product catalogue entry | `ProductCatalogEntry`: a non-OS software product (vendor, name, type). Catalog aggregate root, unique by vendor + name, ignoring case. |
-| Product type | Middleware, Runtime, Database, Application or Other. |
+| Product type | Middleware, Runtime, Database, Application, ContainerPlatform or Other. |
+| Container platform | Product type for Kubernetes distributions such as SUSE Rancher, so "which VMs run Kubernetes?" is a filter. |
 | Installed software | A product catalogue entry installed on a VM at a free-text version, with an optional install path. Owned by the VM. The same product and version only once per VM. |
 | Software inventory | A VM's OS plus all its installed software, like an SBOM. |
 | In use | A zone, OS entry or product that any VM references. Things in use cannot be deleted. |
 
-Cross-aggregate rules (unique names and keys, references that must exist, delete only when unused) live in `InventoryRulesService`, backed by unique indexes and foreign keys.
+Cross-aggregate rules are domain services backed by unique indexes and foreign keys: `CatalogRulesService` keeps catalogue entries unique; `InventoryRulesService` keeps machine and zone names unique, checks that a VM's references exist, and refuses to delete anything a VM uses. Conflicts (taken names, things in use) throw `DomainConflictException`; other broken rules throw `DomainException`.
 
 Add new terms here when a plan introduces them.
+
+## HTTP API
+
+Routes live under `/api` (OpenAPI at `/openapi/v1.json` in Development). JSON is camelCase with enums as strings. Errors are problem details: 400 for broken rules and bad input, 404 for an unknown id in the URL, 409 for conflicts.
+
+- `zones`, `catalog/operating-systems`, `catalog/products` (filter `?type=`): list, get, create, update (PUT), delete.
+- `virtual-machines`: search (`?q=&zone=&environment=&os=&product=&productType=&sort=&descending=&page=&pageSize=`), get, register, delete, and one PUT per change: `/name`, `/zone`, `/environment`, `/operating-system`, `/details`.
+- `virtual-machines/{id}/software`: install (POST), update version and path (PUT `/{softwareId}`), uninstall (DELETE `/{softwareId}`).
+
+Search matches every word as a case-insensitive substring of the VM's name, owner, description, OS and build, and its installed products and versions. A word with no exact match falls back to close spellings (`FuzzyTermResolver`), reported in `corrections`.
+
+## Roadmap
+
+Step 3 is plans 002 (API and search) and 003 (web UI). Step 4 adds applications, components, placements and endpoints. Step 5 adds sign-in, roles and audit.
 
 ## Front end conventions
 
