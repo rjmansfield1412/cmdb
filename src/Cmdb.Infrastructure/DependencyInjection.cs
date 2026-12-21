@@ -1,9 +1,11 @@
 using Cmdb.Application;
+using Cmdb.Application.Search;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Cmdb.Infrastructure.Persistence;
 using Cmdb.Infrastructure.Persistence.Repositories;
 using Cmdb.Infrastructure.Persistence.Sqlite;
+using Cmdb.Infrastructure.Search;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -50,6 +52,9 @@ public static class DependencyInjection
         services.AddScoped<IOsCatalogRepository, OsCatalogRepository>();
         services.AddScoped<IProductCatalogRepository, ProductCatalogRepository>();
         services.AddScoped<InventoryRulesService>();
+        services.AddScoped<CatalogRulesService>();
+        services.AddScoped<IVirtualMachineSearch, EfVirtualMachineSearch>();
+        services.AddScoped<ISearchVocabulary, EfSearchVocabulary>();
 
         return services;
     }

@@ -4,8 +4,9 @@ using Cmdb.Domain.Common;
 namespace Cmdb.Domain.Inventory;
 
 /// <summary>
-/// Domain service for rules that span aggregates: unique names and catalogue entries, references
-/// from a VM that must exist, and not deleting anything a VM still uses. Unique indexes and foreign
+/// Domain service for Inventory rules that span aggregates: unique machine and zone names, references
+/// from a VM that must exist, and not deleting a zone or catalogue entry that a VM still uses.
+/// Catalogue uniqueness is in <see cref="CatalogRulesService"/>. Unique indexes and foreign
 /// keys in the database back these up, so a race between two requests still fails safely.
 /// </summary>
 public sealed class InventoryRulesService(
@@ -22,7 +23,7 @@ public sealed class InventoryRulesService(
         var existing = await virtualMachines.GetByNameAsync(name, cancellationToken).ConfigureAwait(false);
         if (existing is not null && existing.Id != exceptId)
         {
-            throw new DomainException($"A virtual machine named '{existing.Name}' already exists.");
+            throw new DomainConflictException($"A virtual machine named '{existing.Name}' already exists.");
         }
     }
 
@@ -31,25 +32,7 @@ public sealed class InventoryRulesService(
         var existing = await zones.GetByNameAsync(name, cancellationToken).ConfigureAwait(false);
         if (existing is not null && existing.Id != exceptId)
         {
-            throw new DomainException($"An availability zone named '{existing.Name}' already exists.");
-        }
-    }
-
-    public async Task EnsureOsEntryIsUniqueAsync(OsReleaseDetails details, OsCatalogEntryId? exceptId, CancellationToken cancellationToken = default)
-    {
-        var existing = await osCatalog.GetByKeyAsync(details, cancellationToken).ConfigureAwait(false);
-        if (existing is not null && existing.Id != exceptId)
-        {
-            throw new DomainException($"The OS catalogue already has '{existing.DisplayName}' from {existing.Vendor}.");
-        }
-    }
-
-    public async Task EnsureProductIsUniqueAsync(ProductDetails details, ProductCatalogEntryId? exceptId, CancellationToken cancellationToken = default)
-    {
-        var existing = await productCatalog.GetByKeyAsync(details, cancellationToken).ConfigureAwait(false);
-        if (existing is not null && existing.Id != exceptId)
-        {
-            throw new DomainException($"The product catalogue already has '{existing.Name}'{(existing.Vendor is null ? string.Empty : $" from {existing.Vendor}")}.");
+            throw new DomainConflictException($"An availability zone named '{existing.Name}' already exists.");
         }
     }
 
@@ -88,7 +71,7 @@ public sealed class InventoryRulesService(
     {
         if (count > 0)
         {
-            throw new DomainException($"{prefix} {count} virtual machine{(count == 1 ? string.Empty : "s")}. Change or delete them first.");
+            throw new DomainConflictException($"{prefix} {count} virtual machine{(count == 1 ? string.Empty : "s")}. Change or delete them first.");
         }
     }
 }

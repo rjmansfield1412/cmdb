@@ -1,14 +1,24 @@
+using System.Text.Json.Serialization;
+using Cmdb.Api;
+using Cmdb.Api.Errors;
 using Cmdb.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false)));
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<CmdbExceptionHandler>();
 builder.Services.AddOpenApi();
+builder.Services.AddCmdbApplication();
 builder.Services.AddCmdbPersistence(builder.Configuration);
 
 var app = builder.Build();
 
 await app.Services.InitializeCmdbDatabaseAsync().ConfigureAwait(false);
+
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {

@@ -18,6 +18,8 @@ A Configuration Management Database for tracking virtual machines and the softwa
 # API on http://localhost:5080
 dotnet run --project src/Cmdb.Api
 
+# The OpenAPI document is at http://localhost:5080/openapi/v1.json in Development
+
 # Web UI on http://localhost:5173 (proxies /api to the API)
 cd web
 npm install

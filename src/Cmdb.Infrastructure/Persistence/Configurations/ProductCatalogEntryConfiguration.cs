@@ -14,7 +14,7 @@ internal sealed class ProductCatalogEntryConfiguration : IEntityTypeConfiguratio
 
         builder.Property(p => p.Vendor).HasMaxLength(ProductCatalogEntry.VendorMaxLength);
         builder.Property(p => p.Name).HasMaxLength(ProductCatalogEntry.NameMaxLength).IsRequired();
-        builder.Property(p => p.Type).HasConversion<string>().HasMaxLength(16).IsRequired();
+        builder.Property(p => p.Type).HasConversion<string>().HasMaxLength(32).IsRequired();
 
         builder.Ignore(p => p.UniqueKey);
         builder.Property<string>(CmdbDbContext.NormalizedKey).HasMaxLength(320).IsRequired();

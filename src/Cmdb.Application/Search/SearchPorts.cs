@@ -1,0 +1,60 @@
+using Cmdb.Domain.Catalog;
+using Cmdb.Domain.Inventory;
+
+namespace Cmdb.Application.Search;
+
+/// <summary>What a VM list can be sorted by.</summary>
+public enum VmSortField
+{
+    Name = 1,
+    Zone = 2,
+    Environment = 3,
+    OperatingSystem = 4,
+    Owner = 5,
+}
+
+/// <summary>
+/// A resolved VM search for the search port. Every entry of <see cref="Terms"/> must match (AND); within
+/// an entry any alternative may match (OR). Alternatives are upper case. Empty filter lists mean "any".
+/// </summary>
+public sealed record VirtualMachineSearchCriteria(
+    IReadOnlyList<IReadOnlyList<string>> Terms,
+    IReadOnlyList<AvailabilityZoneId> Zones,
+    IReadOnlyList<DeploymentEnvironment> Environments,
+    IReadOnlyList<OsCatalogEntryId> OperatingSystems,
+    IReadOnlyList<ProductCatalogEntryId> Products,
+    IReadOnlyList<ProductType> ProductTypes,
+    VmSortField Sort,
+    bool Descending,
+    int Page,
+    int PageSize);
+
+/// <summary>One row of a VM search result.</summary>
+public sealed record VirtualMachineSummaryDto(
+    Guid Id,
+    string Name,
+    Guid ZoneId,
+    string ZoneName,
+    DeploymentEnvironment Environment,
+    Guid OperatingSystemId,
+    string OperatingSystem,
+    string? OperatingSystemBuild,
+    string? Owner,
+    int SoftwareCount);
+
+public sealed record SearchPage<T>(IReadOnlyList<T> Items, int TotalCount);
+
+/// <summary>Runs VM searches. Implemented per database technology in Infrastructure.</summary>
+public interface IVirtualMachineSearch
+{
+    Task<SearchPage<VirtualMachineSummaryDto>> SearchAsync(VirtualMachineSearchCriteria criteria, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Supplies every searchable value (machine names, owners, descriptions, OS and product names, builds and
+/// versions) for typo tolerance. Implemented in Infrastructure.
+/// </summary>
+public interface ISearchVocabulary
+{
+    Task<IReadOnlyCollection<string>> GetValuesAsync(CancellationToken cancellationToken = default);
+}

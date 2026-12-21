@@ -8,4 +8,7 @@ public enum ProductType
     Database = 3,
     Application = 4,
     Other = 5,
+
+    /// <summary>A Kubernetes distribution or other container platform, for example SUSE Rancher.</summary>
+    ContainerPlatform = 6,
 }

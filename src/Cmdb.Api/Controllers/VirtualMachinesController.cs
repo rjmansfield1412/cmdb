@@ -1,0 +1,76 @@
+using Cmdb.Application.Search;
+using Cmdb.Application.VirtualMachines;
+using Cmdb.Domain.Catalog;
+using Cmdb.Domain.Inventory;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Cmdb.Api.Controllers;
+
+/// <summary>Virtual machines: search, registration, one endpoint per kind of change, and deletion.</summary>
+[ApiController]
+[Route("api/virtual-machines")]
+public sealed class VirtualMachinesController(VirtualMachineService virtualMachines, VirtualMachineSearchService search) : ControllerBase
+{
+    /// <param name="q">Free text. Every word must match; misspellings are tolerated.</param>
+    /// <param name="zone">Zone ids; repeat for "any of".</param>
+    /// <param name="environment">Environments; repeat for "any of".</param>
+    /// <param name="os">OS catalogue entry ids; repeat for "any of".</param>
+    /// <param name="product">Product ids installed at any version; repeat for "any of".</param>
+    /// <param name="productType">Product types installed; repeat for "any of".</param>
+    /// <param name="sort">Name (default), Zone, Environment, OperatingSystem or Owner.</param>
+    /// <param name="descending">Sort descending.</param>
+    /// <param name="page">Page number from 1.</param>
+    /// <param name="pageSize">1 to 200, default 50.</param>
+    /// <param name="cancellationToken">Cancels the search.</param>
+    [HttpGet]
+    public Task<VirtualMachineSearchResult> Search(
+        [FromQuery] string? q,
+        [FromQuery] Guid[]? zone,
+        [FromQuery] DeploymentEnvironment[]? environment,
+        [FromQuery] Guid[]? os,
+        [FromQuery] Guid[]? product,
+        [FromQuery] ProductType[]? productType,
+        [FromQuery] VmSortField sort = VmSortField.Name,
+        [FromQuery] bool descending = false,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = VirtualMachineSearchService.DefaultPageSize,
+        CancellationToken cancellationToken = default) =>
+        search.SearchAsync(new VirtualMachineSearchQuery(q, zone, environment, os, product, productType, sort, descending, page, pageSize), cancellationToken);
+
+    [HttpGet("{id:guid}")]
+    public Task<VirtualMachineDto> Get(Guid id, CancellationToken cancellationToken) => virtualMachines.GetAsync(id, cancellationToken);
+
+    [HttpPost]
+    public async Task<ActionResult<VirtualMachineDto>> Register(RegisterVmInput input, CancellationToken cancellationToken)
+    {
+        var vm = await virtualMachines.RegisterAsync(input, cancellationToken).ConfigureAwait(false);
+        return CreatedAtAction(nameof(Get), new { id = vm.Id }, vm);
+    }
+
+    [HttpPut("{id:guid}/name")]
+    public Task<VirtualMachineDto> Rename(Guid id, RenameVmInput input, CancellationToken cancellationToken) =>
+        virtualMachines.RenameAsync(id, input, cancellationToken);
+
+    [HttpPut("{id:guid}/zone")]
+    public Task<VirtualMachineDto> MoveToZone(Guid id, MoveVmInput input, CancellationToken cancellationToken) =>
+        virtualMachines.MoveToZoneAsync(id, input, cancellationToken);
+
+    [HttpPut("{id:guid}/environment")]
+    public Task<VirtualMachineDto> ChangeEnvironment(Guid id, ChangeEnvironmentInput input, CancellationToken cancellationToken) =>
+        virtualMachines.ChangeEnvironmentAsync(id, input, cancellationToken);
+
+    [HttpPut("{id:guid}/operating-system")]
+    public Task<VirtualMachineDto> ChangeOperatingSystem(Guid id, ChangeOperatingSystemInput input, CancellationToken cancellationToken) =>
+        virtualMachines.ChangeOperatingSystemAsync(id, input, cancellationToken);
+
+    [HttpPut("{id:guid}/details")]
+    public Task<VirtualMachineDto> UpdateDetails(Guid id, UpdateVmDetailsInput input, CancellationToken cancellationToken) =>
+        virtualMachines.UpdateDetailsAsync(id, input, cancellationToken);
+
+    [HttpDelete("{id:guid}")]
+    public async Task<NoContentResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        await virtualMachines.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
+        return NoContent();
+    }
+}

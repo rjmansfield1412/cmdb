@@ -1,5 +1,6 @@
 using Cmdb.Application;
 using Cmdb.Domain.Catalog;
+using Cmdb.Domain.Common;
 using Cmdb.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,8 +29,30 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
 
     public DbSet<ProductCatalogEntry> ProductCatalog => Set<ProductCatalogEntry>();
 
-    async Task IUnitOfWork.SaveChangesAsync(CancellationToken cancellationToken) =>
-        await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    /// <summary>
+    /// Saves for a use case. A unique index or foreign key that refuses the change (two requests racing past
+    /// the rules checks) becomes a <see cref="DomainConflictException"/>, so callers see a conflict, not a database error.
+    /// </summary>
+    async Task IUnitOfWork.SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new DomainConflictException("Someone else changed or deleted this item at the same time. Reload and try again.", ex);
+        }
+        catch (DbUpdateException ex) when (IsConstraintViolation(ex))
+        {
+            throw new DomainConflictException(
+                "The change conflicts with data saved at the same time, for example a name that was just taken or an item that was just deleted. Reload and try again.",
+                ex);
+        }
+    }
+
+    /// <summary>True when the provider reports that a unique, foreign key or similar constraint refused the save.</summary>
+    protected abstract bool IsConstraintViolation(DbUpdateException exception);
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {

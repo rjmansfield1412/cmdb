@@ -8,3 +8,7 @@ Lessons learned at the end of each PDCA cycle. The Plan step reads this file bef
 - **Keep plan text in step with the code**: when the Do step renames a method or moves a folder, update `plan.md` in the same pass so the review doesn't flag drift. (from 001)
 - **Prove each database safeguard on its own**: when testing that foreign keys or unique indexes block a change, save and assert each case separately; one failing statement hides the others. (from 001)
 - **"Update" methods should change only what the plan says**: take the specific fields (version, path) rather than a whole details record, so identity-like fields can't change by accident. (from 001)
+- **Case-insensitive matching in SQL needs a Unicode-aware upper()**: SQLite's `upper()`/`lower()` only fold ASCII, so compare against .NET-normalized shadow columns or a registered function, and test with an accented value (`José Müller`). (from 002)
+- **Sort keys must match across views**: when two places sort the same thing (the catalogue list and a search column), use the same keys, and test with values that sort differently as text and as numbers (9 against 10). (from 002)
+- **Write the tests for a layer before its code, even when the shape seems obvious**: in 002 the Application and Api code came first and the tests after; the review then found untested orderings. Write the failing test file first. (from 002)
+

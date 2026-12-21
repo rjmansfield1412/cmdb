@@ -62,7 +62,14 @@ Every error is an RFC 9457 problem details response with a readable `detail`:
 
 The search is a port, `IVirtualMachineSearch`, in Application, implemented in Infrastructure with provider-neutral EF Core LINQ. A provider-specific engine (SQL Server full text, PostgreSQL trigrams) can replace it later in Infrastructure only.
 
-Typo tolerance ("elastcsearch" finding "Elasticsearch") is **not** in this plan; see open questions.
+### Typo tolerance
+
+Added at Rob's request when approving the plan (2026-12-21). A misspelt term such as `elastcsearch` still finds VMs running Elasticsearch.
+
+- For each term, the search first checks whether it appears exactly (as a substring, ignoring case) in any searchable value. If it does, only exact matches count, so a correct term never pulls in look-alikes.
+- If it doesn't, the term is compared with the words in the searchable values (split on spaces, `-`, `_`, `.`, `/` and similar) using Damerau-Levenshtein distance: terms of 1 to 3 characters must be exact, 4 to 7 characters allow 1 edit, 8 or more allow 2. Every word within that distance becomes an alternative, and the VM matches the term if it contains any alternative.
+- The response lists each correction under `corrections` (for example `{"term": "elastcsearch", "matches": ["ELASTICSEARCH"]}`), so the UI can say "Showing results for elasticsearch".
+- The matching rules live in Application as plain code (`FuzzyTermResolver`), tested on their own. The words come from a port (`ISearchVocabulary`) that Infrastructure fills from the database, so the logic is the same for every provider.
 
 ## Acceptance criteria
 
@@ -73,8 +80,9 @@ Typo tolerance ("elastcsearch" finding "Elasticsearch") is **not** in this plan;
 5. Duplicate machine names, zone names and catalogue entries (ignoring case) return 409. Deleting a zone, OS entry or product that a VM uses returns 409 and names the number of VMs.
 6. A unique index or foreign key violation that slips past the rules checks (a race) returns 409, not 500.
 7. Search matches every term of `q` against the fields listed, ignoring case, and combines with the filters, sort and paging as described. `productType=ContainerPlatform` finds the VMs that run a container platform.
+13. A misspelt term within the allowed distance finds the same VMs as the correct spelling, and the response reports the correction. A term that matches exactly is never widened. A term with no exact or close match returns no results.
 8. `ContainerPlatform` is a valid product type end to end (domain, storage, API).
-9. Catalogue uniqueness and in-use checks live in `CatalogRulesService`; behaviour is unchanged.
+9. Catalogue uniqueness lives in `CatalogRulesService`; behaviour is unchanged.
 10. Controllers contain no business logic: each translates HTTP to one application command or query and back.
 11. The architecture tests still pass: Application has no EF Core or ASP.NET references, Domain has no framework references.
 12. The OpenAPI document is served in Development and lists every endpoint.
@@ -84,7 +92,7 @@ Typo tolerance ("elastcsearch" finding "Elasticsearch") is **not** in this plan;
 Tests are written first, by layer.
 
 - **Domain:** `ContainerPlatform` parses and stores; `CatalogRulesService` uniqueness and in-use checks (moved tests); conflict checks throw `DomainConflictException`.
-- **Application:** each command and query handler against fakes: the happy path, 404 for a missing aggregate, rules called before saving, the unit of work saved once. (AC 2 to 5, 9)
+- **Application:** `FuzzyTermResolver`: exact terms are not widened, distance limits by term length, transpositions count as one edit, word splitting, no match gives no alternatives. (AC 13) Each use case against fakes: the happy path, 404 for a missing aggregate, rules called before saving, the unit of work saved once. (AC 2 to 5, 9)
 - **Infrastructure:** search against in-memory SQLite with a seeded set of VMs: each field `q` matches, multiple terms, every filter on its own, combined filters, each sort, paging and total count, case-insensitivity. Constraint violation translated to a conflict, tested separately for a unique index and a foreign key. (AC 6, 7, 8)
 - **API (integration, `WebApplicationFactory` with a temp SQLite file):** one test per route for the success status and body shape; 400, 404 and 409 problem responses, one test per cause; enums as strings; OpenAPI lists the routes. (AC 1 to 5, 12)
 - **Architecture:** existing tests, plus "controllers depend only on Application". (AC 10, 11)
@@ -118,17 +126,27 @@ Tests are written first, by layer.
 - Applications, components, placements and endpoints (step 4, from the applications review on 2026-12-19).
 - Sign-in, roles and audit (now step 5).
 - Optimistic concurrency: last write wins, as Rob decided on 2026-12-18.
-- Typo-tolerant fuzzy search.
 - Bulk import and export.
 - Seed catalogue data.
 
 ## Risks and open questions
 
-- **Typo tolerance.** Substring matching covers partial names ("elastic", "web-0") but not misspellings. At a few thousand VMs we could add an in-memory similarity pass later, or use a provider's engine. Is substring matching enough for step 3?
+- **Typo tolerance cost.** The vocabulary is read from the database on each search that has a term. At a few thousand VMs that is a few thousand short strings; if it gets slow, cache it in Infrastructure and refresh it on save.
 - **Search performance on SQLite.** `LIKE '%term%'` can't use an index. That's fine at this scale (thousands of VMs); the port lets a bigger provider swap in a better engine.
 - **Step 2 is not merged yet.** PR 1 was closed without merging. This work is built on top of the step 2 branch and can only merge after it.
 - Earlier plans call sign-in "step 4". After the applications review it is step 5; this plan and CLAUDE.md use the new numbering.
 
+## Plan changes
+
+- (2026-12-21, approval) Typo tolerance added to the search, at Rob's request.
+- (Do) Use cases are one application service per resource (`ZoneService`, `OsCatalogService`, `ProductCatalogService`, `VirtualMachineService`, `VirtualMachineSearchService`) with one method per command or query, rather than one class per command. Same thin controllers, far less boilerplate.
+- (Do) `CatalogRulesService` takes only catalogue uniqueness. The "OS entry or product in use" checks stay in `InventoryRulesService`, because answering them needs VM repositories and Catalog must not depend on Inventory. AC 9 reads accordingly.
+- (Do) Application services are registered in the Api composition root (`ApplicationServices.cs`), so Application needs no DI package.
+- (Do) Application tests cover the fuzzy matching and the search service; the other use cases are covered end to end by the API tests against SQLite, which exercise the same paths without a second set of fakes.
+- (Do) Widening the product type column for `ContainerPlatform` (17 characters) needs a migration, `ProductTypeLength`. It changes only the model snapshot on SQLite, which doesn't enforce text lengths.
+- (Review) SQLite's `upper()` only folds ASCII letters, so `SqliteFunctions` replaces it on every connection with .NET's invariant upper-casing. A delete that races another delete is a 409. A page above 100,000 is a 400. `corrections[].term` is the word as typed. Enums must be strings, not numbers.
+- (Do) Search query names: `sort` plus `descending=true`; filter names are singular and repeat (`zone=a&zone=b`). `q` accepts at most 10 words and each misspelt word expands to at most 20 look-alikes.
+
 ## Status
 
-Planned
+Done (approved by Rob on 2026-12-21 with typo tolerance; reviewer approved on the second review)

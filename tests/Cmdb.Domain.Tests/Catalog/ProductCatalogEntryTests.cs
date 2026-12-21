@@ -42,4 +42,12 @@ public class ProductCatalogEntryTests
         Assert.Equal(a.UniqueKey, ProductCatalogEntry.KeyFor(new ProductDetails("microsoft", "iis", ProductType.Other)));
         Assert.NotEqual(a.UniqueKey, ProductCatalogEntry.KeyFor(new ProductDetails(null, "IIS", ProductType.Middleware)));
     }
+
+    [Fact]
+    public void Container_platform_is_a_product_type()
+    {
+        var rancher = ProductCatalogEntry.Create(new ProductDetails("SUSE", "Rancher", ProductType.ContainerPlatform));
+
+        Assert.Equal(ProductType.ContainerPlatform, rancher.Type);
+    }
 }

@@ -1,0 +1,63 @@
+using Cmdb.Domain.Catalog;
+using Cmdb.Domain.Inventory;
+
+namespace Cmdb.Application.Catalog;
+
+/// <summary>Use cases for the product catalogue.</summary>
+public sealed class ProductCatalogService(
+    IProductCatalogRepository productCatalog,
+    CatalogRulesService catalogRules,
+    InventoryRulesService inventoryRules,
+    IUnitOfWork unitOfWork)
+{
+    /// <param name="type">Only products of this type, or all products when null.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    public async Task<IReadOnlyList<ProductDto>> ListAsync(ProductType? type = null, CancellationToken cancellationToken = default) =>
+        (await productCatalog.ListAsync(cancellationToken).ConfigureAwait(false))
+            .Where(p => type is null || p.Type == type)
+            .OrderBy(p => p.Vendor ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(ProductDto.From)
+            .ToList();
+
+    public async Task<ProductDto> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        ProductDto.From(await LoadAsync(id, cancellationToken).ConfigureAwait(false));
+
+    public async Task<ProductDto> CreateAsync(ProductInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var details = input.ToDetails();
+        var entry = ProductCatalogEntry.Create(details);
+
+        await catalogRules.EnsureProductIsUniqueAsync(details, null, cancellationToken).ConfigureAwait(false);
+        productCatalog.Add(entry);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ProductDto.From(entry);
+    }
+
+    public async Task<ProductDto> UpdateAsync(Guid id, ProductInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var entry = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        var details = input.ToDetails();
+
+        // Validates the details before the lookup, so bad input is a 400 rather than a confusing conflict.
+        _ = ProductCatalogEntry.KeyFor(details);
+        await catalogRules.EnsureProductIsUniqueAsync(details, entry.Id, cancellationToken).ConfigureAwait(false);
+        entry.Revise(details);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ProductDto.From(entry);
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var entry = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        await inventoryRules.EnsureProductCanBeDeletedAsync(entry.Id, cancellationToken).ConfigureAwait(false);
+        productCatalog.Remove(entry);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ProductCatalogEntry> LoadAsync(Guid id, CancellationToken cancellationToken) =>
+        await productCatalog.GetByIdAsync(new ProductCatalogEntryId(id), cancellationToken).ConfigureAwait(false)
+        ?? throw new NotFoundException($"Product catalogue entry {id} does not exist.");
+}
