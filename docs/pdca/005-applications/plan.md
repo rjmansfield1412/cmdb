@@ -17,11 +17,23 @@ Source: the two applications reviews with Rob on 2026-12-19 and 2026-12-21 (`app
 - **Case-insensitive matching needs a Unicode-aware upper()** (002): search over application text is tested with accented values.
 - **A field built from others needs room for all of them** (003): review reasons and audit summaries are tested with every name at its maximum length.
 
+## How zones and applications fit together
+
+Each zone is deployed independently, so an application that runs in several zones is one record per zone, all with the same name (Rob, 2026-12-21). For example (domains made up):
+
+| Application | Zone | External URL | Runs on |
+| --- | --- | --- | --- |
+| DTA | EU | `https://dta.eu.example.com` | VMs in EU |
+| DTA | US West | `https://dta.uswest.example.com` | VMs in US West |
+| DTA | US East | `https://dta.useast.example.com` | VMs in US East |
+
+The three records share nothing but the name. Each has its own components, placements, URLs and dependencies, and searching for "DTA" lists all three with their zones. A customer with tenants in two zones uses two separate URLs. Tenants themselves aren't recorded yet.
+
 ## Decisions this plan makes (please check these)
 
 These weren't covered in the reviews.
 
-1. **An application's zone is fixed**, like a VM's. To move one, copy it to the other zone and delete the original.
+1. **Each application record stays in the zone it was created in**, like a VM. This doesn't limit where the application runs: DTA can have a record in every zone, and "Copy to another zone" creates the next one.
 2. **Endpoint URLs are `http` or `https` only.** A URL containing a user name, password, query string or fragment is refused (400), so credentials can't be stored by accident.
 3. **A URL is used once within a zone, whether it's External or Internal.** An External URL is also unique across the whole CMDB.
 4. **A component is placed on a given VM at most once.**
@@ -29,6 +41,7 @@ These weren't covered in the reviews.
 6. **A zone with applications, or a product a component uses, counts as in use** and can't be deleted, as with VMs today.
 7. **"Copy to another zone" leaves out an internal URL already used in the target zone**, and lists it with the unmatched dependencies.
 8. **"Mark as reviewed" clears only the reasons the person was shown**, so one that arrives while they are reading isn't lost.
+9. **A zone can record its external domain**, such as `eu.example.com`, because each zone has its own. It's optional and unique across zones. When a zone has one, its applications' External URLs must be on that domain or below it (400 otherwise), which catches a US East URL pasted into EU. Setting or changing the domain doesn't touch URLs already recorded.
 
 ## Domain impact
 
@@ -50,11 +63,15 @@ All in **Inventory**. The class is `BusinessApplication`, because `Application` 
 
 - The zone is set at registration and can't change: `MoveToAvailabilityZone` is removed.
 
+### AvailabilityZone (changed)
+
+- Gains an optional `ExternalDomain` (value object: a host name, compared ignoring case, unique across zones).
+
 ### Rules across aggregates
 
 `ApplicationRulesService` (new) checks:
 
-- application names are unique within the zone, and URLs follow decision 3;
+- application names are unique within the zone, and URLs follow decisions 3 and 9;
 - a placement's VM exists and is in the application's zone, and its software is installed on that VM (and matches decision 5);
 - a dependency exists and is in the same zone.
 
@@ -71,7 +88,7 @@ These changes also update the affected applications, in the same save:
 
 Changing the version or path of installed software keeps the link and flags nothing.
 
-New glossary terms: **Application**, **Component**, **Component type**, **Placement**, **Endpoint**, **Exposure**, **Dependency**, **Needs review**, **Review reason**, **Impact**. **In use** and **VM** are updated.
+New glossary terms: **Application**, **Component**, **Component type**, **Placement**, **Endpoint**, **Exposure**, **Dependency**, **Needs review**, **Review reason**, **Impact**, **External domain**. **In use** and **VM** are updated.
 
 ## API
 
@@ -92,6 +109,7 @@ All under `/api/applications` unless shown.
 | `GET /{id}/history` | The application's audit entries, paged. |
 | `GET /api/virtual-machines/{id}/impact` | The VM's environment, the applications and components placed on it, and everything affected indirectly, with routes. Plan 006 uses it for the warnings before a delete or an environment change. |
 | `GET /api/virtual-machines` | Matches application names and URLs too. Each row gains `applications` (id and name). |
+| `PUT /api/zones/{id}/external-domain` `{ "externalDomain": "eu.example.com" }` | Sets or clears (null) the zone's external domain. It's separate from renaming, so a rename can't clear it. Zone reads include it. |
 | `PUT /api/virtual-machines/{id}/zone` | **Removed.** |
 
 - **URL searches respect the environment.** In the VM search, a URL finds only VMs behind that endpoint, not every VM its component runs on. An application name finds all of its VMs.
@@ -122,21 +140,23 @@ All under `/api/applications` unless shown.
 16. Every change is audited as described above, and a failed change writes nothing.
 17. Each unique index and foreign key refuses bad data on its own, and existing databases upgrade without losing data.
 18. Architecture tests still pass: Domain has no framework references, and Inventory doesn't depend on Identity or Audit.
+19. A zone's external domain can be set, changed and cleared, and two zones can't share one (409). With a domain set, an External URL on another domain is refused, including look-alikes such as `noteu.example.com`; Internal URLs aren't checked.
+20. DTA can exist in EU, US West and US East at once, each with its own URLs and placements, and a search for "DTA" returns all three with their zones.
 
 ## Test plan
 
 Tests first, by layer. Numbers are acceptance criteria.
 
-- **Domain:** `ApplicationName`; `EndpointUrl` parsing, equality and refusals (4); aggregate rules for components, placements, endpoints and dependencies (2, 3, 6); review reasons added and cleared (7, 9); `ApplicationRulesService` (1, 3, 4, 6); new "in use" checks (15).
+- **Domain:** `ApplicationName`; `EndpointUrl` parsing, equality and refusals (4); aggregate rules for components, placements, endpoints and dependencies (2, 3, 6); review reasons added and cleared (7, 9); `ApplicationRulesService` (1, 3, 4, 6, 19); `ExternalDomain` (19); new "in use" checks (15).
 - **Application:** the effect table, including the two "flags nothing" cases (7, 8); copy (10); impact with chains, two routes to one application, and a cycle (11); audit entries for each use case, none on failure (16); longest names fit in reasons and summaries.
-- **Infrastructure:** round trips, including case-only changes; each index and foreign key alone (17); application search, with accents (12); VM search by application name and by URL per environment (13); the migration on a database with existing VMs (17).
-- **API:** each route over HTTP, with its 400, 401, 404 and 409 cases (1 to 6, 9 to 13, 15); a VM delete end to end, from placements to review reasons and history (5, 7, 16); the zone route is gone (14).
+- **Infrastructure:** round trips, including case-only changes; each index and foreign key alone (17); application search, with accents (12) and one name in three zones (20); VM search by application name and by URL per environment (13); the migration on a database with existing VMs (17).
+- **API:** each route over HTTP, with its 400, 401, 404 and 409 cases (1 to 6, 9 to 13, 15, 19, 20); a VM delete end to end, from placements to review reasons and history (5, 7, 16); the zone route is gone (14).
 - **Web:** the VM page shows the zone without an Edit button (14).
 - **Architecture:** existing tests cover the new code (18).
 
 ## Changes by layer
 
-- **Domain** (`Inventory/`): `BusinessApplication`, `ApplicationComponent`, `Placement`, `Endpoint`, `ReviewReason`, `ApplicationName`, `EndpointUrl`, `ComponentType`, `Exposure`, new ids, `IApplicationRepository`, `ApplicationRulesService`. Edit `VirtualMachine`, `InventoryRulesService` and `Audit/AuditEntry.cs` (item type).
+- **Domain** (`Inventory/`): `BusinessApplication`, `ApplicationComponent`, `Placement`, `Endpoint`, `ReviewReason`, `ApplicationName`, `EndpointUrl`, `ComponentType`, `Exposure`, new ids, `IApplicationRepository`, `ApplicationRulesService`. Edit `AvailabilityZone` (`ExternalDomain`), `VirtualMachine`, `InventoryRulesService` and `Audit/AuditEntry.cs` (item type).
 - **Application:** `Applications/` (`ApplicationService`, `ApplicationCopyService`, `ApplicationImpactService`, models); `Search/` (application search service and port, and `applications` on VM rows). `VirtualMachineService` updates affected applications and loses the zone move. `AuditLogService` gains application history.
 - **Infrastructure:** configurations for `Applications`, `ApplicationComponents`, `Placements`, `Endpoints`, `ApplicationDependencies` and `ReviewReasons`; the repository; `EfApplicationSearch`; additions to `EfVirtualMachineSearch` and `EfSearchVocabulary`; migration `Applications`.
   - Two unique indexes back up the URL rules: zone + URL, and a nullable external-URL column. This avoids provider-specific filtered indexes.
@@ -147,7 +167,7 @@ Tests first, by layer. Numbers are acceptance criteria.
 
 ## Out of scope
 
-- The screens and their warnings (plan 006).
+- The screens and their warnings (plan 006), including the external domain on the Zones page.
 - Versions of in-house applications.
 - Kubernetes clusters as hosts, and tenants.
 - One search box across VMs and applications, and a dependency diagram.
@@ -158,8 +178,8 @@ Tests first, by layer. Numbers are acceptance criteria.
 - **Warnings are the screen's job.** The API carries out a VM delete or environment change without asking; the screen reads `/impact` first. Until 006 is merged, the web UI gives no warning, but applications can only be created through the API until then.
 - **Size.** This is the largest back-end plan so far. If the pull request gets too big to review comfortably, copy and impact can move to a pull request of their own.
 - **Case-sensitive paths.** SQLite compares text case-sensitively. SQL Server usually doesn't, so that provider will need a case-sensitive collation on the URL columns when it's added.
-- **Existing data.** The migration only adds tables, so existing VMs aren't touched.
+- **Existing data.** The migration only adds tables and one empty zone column, so existing VMs and zones keep their data.
 
 ## Status
 
-Planned. Waiting for Rob's approval.
+Planned. Revised on 2026-12-21 after Rob's comments on zones and external domains. Waiting for Rob's approval.
