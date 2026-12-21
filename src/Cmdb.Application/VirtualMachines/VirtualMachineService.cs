@@ -1,3 +1,4 @@
+using Cmdb.Application.Applications;
 using Cmdb.Application.Audit;
 using Cmdb.Domain.Audit;
 using Cmdb.Domain.Catalog;
@@ -7,7 +8,7 @@ namespace Cmdb.Application.VirtualMachines;
 
 /// <summary>
 /// Use cases for virtual machines and their installed software. Each change maps to one aggregate method,
-/// checks the cross-aggregate rules, saves once and returns the VM as it now stands.
+/// checks the cross-aggregate rules, updates the applications it affects, saves once and returns the VM as it now stands.
 /// </summary>
 public sealed class VirtualMachineService(
     IVirtualMachineRepository virtualMachines,
@@ -15,6 +16,7 @@ public sealed class VirtualMachineService(
     IOsCatalogRepository osCatalog,
     IProductCatalogRepository productCatalog,
     InventoryRulesService rules,
+    AffectedApplications affected,
     IUnitOfWork unitOfWork,
     AuditRecorder audit)
 {
@@ -53,16 +55,15 @@ public sealed class VirtualMachineService(
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<VirtualMachineDto> MoveToZoneAsync(Guid id, MoveVmInput input, CancellationToken cancellationToken = default)
+    public async Task<VirtualMachineDto> ChangeEnvironmentAsync(Guid id, ChangeEnvironmentInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(id, vm => vm.MoveToAvailabilityZone(new AvailabilityZoneId(input.ZoneId)), checkReferences: true, "Moved to another zone", cancellationToken);
-    }
-
-    public Task<VirtualMachineDto> ChangeEnvironmentAsync(Guid id, ChangeEnvironmentInput input, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(id, vm => vm.ChangeEnvironment(input.Environment), checkReferences: false, "Environment changed", cancellationToken);
+        var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        var from = vm.Environment;
+        vm.ChangeEnvironment(input.Environment);
+        await affected.EnvironmentChangedAsync(vm, from, cancellationToken).ConfigureAwait(false);
+        RecordVm(AuditAction.Updated, vm, "Environment changed");
+        return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<VirtualMachineDto> ChangeOperatingSystemAsync(Guid id, ChangeOperatingSystemInput input, CancellationToken cancellationToken = default)
@@ -80,6 +81,7 @@ public sealed class VirtualMachineService(
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        await affected.VirtualMachineDeletedAsync(vm, cancellationToken).ConfigureAwait(false);
         virtualMachines.Remove(vm);
         RecordVm(AuditAction.Deleted, vm, "Deleted");
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -117,6 +119,7 @@ public sealed class VirtualMachineService(
         var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
         var installedId = FindSoftware(vm, softwareId);
         var label = await SoftwareLabelAsync(vm, installedId, cancellationToken).ConfigureAwait(false);
+        await affected.SoftwareUninstalledAsync(vm, installedId, label, cancellationToken).ConfigureAwait(false);
         vm.UninstallSoftware(installedId);
         RecordSoftware(AuditAction.Deleted, vm, installedId, label, $"Uninstalled {label}");
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);

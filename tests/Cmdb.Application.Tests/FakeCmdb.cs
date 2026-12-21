@@ -1,14 +1,20 @@
+using Cmdb.Application.Applications;
+using Cmdb.Application.Audit;
+using Cmdb.Application.Catalog;
+using Cmdb.Application.VirtualMachines;
+using Cmdb.Application.Zones;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Audit;
 using Cmdb.Domain.Identity;
 using Cmdb.Application.Identity;
 using Cmdb.Domain.Inventory;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Cmdb.Application.Tests;
 
 /// <summary>In-memory repositories, unit of work and signed-in user for testing use cases.</summary>
 internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRepository, IOsCatalogRepository, IProductCatalogRepository,
-    IUserRepository, IAuditLogRepository, IUnitOfWork, ICurrentUser
+    IApplicationRepository, IApplicationGraphQuery, IUserRepository, IAuditLogRepository, IUnitOfWork, ICurrentUser
 {
     public List<User> Users { get; } = [];
 
@@ -19,6 +25,41 @@ internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRep
     public List<AuditEntry> Audit { get; } = [];
 
     public int Saves { get; private set; }
+
+    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 21, 20, 0, 0, TimeSpan.Zero));
+
+    // The use cases, wired to this fake.
+    public AuditRecorder Recorder => new(this, this, Clock);
+
+    public InventoryRulesService InventoryRules => new(this, this, this, this, this);
+
+    public ApplicationRulesService ApplicationRules => new(this, this, this, this);
+
+    public AffectedApplications Affected => new(this, this, this, Clock, Recorder);
+
+    public ZoneService ZoneCases => new(this, InventoryRules, this, Recorder);
+
+    public ProductCatalogService ProductCases => new(this, new CatalogRulesService(this, this), InventoryRules, this, Recorder);
+
+    public OsCatalogService OsCases => new(this, new CatalogRulesService(this, this), InventoryRules, this, Recorder);
+
+    public VirtualMachineService VmCases => new(this, this, this, this, InventoryRules, Affected, this, Recorder);
+
+    public ApplicationReader Reader => new(this, this, this, this);
+
+    public ApplicationService ApplicationCases => new(this, this, ApplicationRules, Reader, Affected, this, Recorder);
+
+    public ApplicationCopyService CopyCases => new(this, this, this, ApplicationRules, Reader, this, Recorder);
+
+    public ApplicationImpactService ImpactCases => new(this, this, this);
+
+    public Task<ApplicationGraph> GetZoneGraphAsync(AvailabilityZoneId zoneId, CancellationToken cancellationToken = default)
+    {
+        var apps = Applications.Where(a => a.AvailabilityZoneId == zoneId).ToList();
+        return Task.FromResult(new ApplicationGraph(
+            apps.ToDictionary(a => a.Id, a => a.Name.Value),
+            apps.SelectMany(a => a.Dependencies.Select(d => new DependencyEdge(a.Id, d.DependsOnId))).ToList()));
+    }
 
     public UserId? UserId { get; set; } = Cmdb.Domain.Identity.UserId.New();
 
@@ -100,4 +141,41 @@ internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRep
     public void Add(ProductCatalogEntry entry) => Products.Add(entry);
 
     public void Remove(ProductCatalogEntry entry) => Products.Remove(entry);
+
+    // Applications
+    public List<BusinessApplication> Applications { get; } = [];
+
+    public Task<BusinessApplication?> GetByIdAsync(BusinessApplicationId id, CancellationToken cancellationToken = default) => Task.FromResult(Applications.SingleOrDefault(a => a.Id == id));
+
+    public Task<BusinessApplication?> GetByNameAsync(AvailabilityZoneId zoneId, ApplicationName name, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Applications.SingleOrDefault(a => a.AvailabilityZoneId == zoneId && a.Name == name));
+
+    public Task<IReadOnlyList<BusinessApplication>> ListPlacedOnAsync(VirtualMachineId virtualMachineId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BusinessApplication>>(Applications.Where(a => a.Components.Any(c => c.Placements.Any(p => p.VirtualMachineId == virtualMachineId))).ToList());
+
+    public Task<IReadOnlyList<BusinessApplication>> ListDependingOnAsync(BusinessApplicationId id, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BusinessApplication>>(Applications.Where(a => a.Dependencies.Any(d => d.DependsOnId == id)).ToList());
+
+    public Task<IReadOnlyList<UrlUse>> ListUsesOfUrlAsync(EndpointUrl url, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<UrlUse>>(
+            (from a in Applications
+             from c in a.Components
+             from e in c.Endpoints
+             where e.Url == url
+             select new UrlUse(e.Id, a.Name, a.AvailabilityZoneId, e.Exposure)).ToList());
+
+    Task<int> IApplicationRepository.CountInAvailabilityZoneAsync(AvailabilityZoneId zoneId, CancellationToken cancellationToken) => Task.FromResult(Applications.Count(a => a.AvailabilityZoneId == zoneId));
+
+    Task<int> IApplicationRepository.CountWithProductAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken) => Task.FromResult(Applications.Count(a => a.Components.Any(c => c.ProductId == productId)));
+
+    public void Add(BusinessApplication application) => Applications.Add(application);
+
+    public void Remove(BusinessApplication application) => Applications.Remove(application);
+
+    // Additions to the VM and zone repositories
+    public Task<IReadOnlyList<VirtualMachine>> ListByIdsAsync(IReadOnlyCollection<VirtualMachineId> ids, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<VirtualMachine>>(Vms.Where(v => ids.Contains(v.Id)).ToList());
+
+    public Task<AvailabilityZone?> GetByExternalDomainAsync(ExternalDomain domain, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Zones.SingleOrDefault(z => z.ExternalDomain == domain));
 }

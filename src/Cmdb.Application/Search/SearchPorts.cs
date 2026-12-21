@@ -1,3 +1,4 @@
+using Cmdb.Application.Applications;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 
@@ -34,6 +35,7 @@ public sealed record VirtualMachineSearchCriteria(
 /// <summary>
 /// One row of a VM search result. <see cref="ProductVersions"/> has a key for each requested product, holding
 /// every version of it installed on this VM: empty when it isn't installed, several when several are.
+/// <see cref="Applications"/> are those with a component placed on this VM, by name.
 /// </summary>
 public sealed record VirtualMachineSummaryDto(
     Guid Id,
@@ -46,7 +48,8 @@ public sealed record VirtualMachineSummaryDto(
     string? OperatingSystemBuild,
     string? Owner,
     int SoftwareCount,
-    IReadOnlyDictionary<Guid, IReadOnlyList<string>> ProductVersions);
+    IReadOnlyDictionary<Guid, IReadOnlyList<string>> ProductVersions,
+    IReadOnlyList<ApplicationReferenceDto> Applications);
 
 public sealed record SearchPage<T>(IReadOnlyList<T> Items, int TotalCount);
 
@@ -57,10 +60,16 @@ public interface IVirtualMachineSearch
 }
 
 /// <summary>
-/// Supplies every searchable value (machine names, owners, descriptions, OS and product names, builds and
-/// versions) for typo tolerance. Implemented in Infrastructure.
+/// Supplies every searchable value for typo tolerance. Implemented in Infrastructure.
 /// </summary>
 public interface ISearchVocabulary
 {
+    /// <summary>
+    /// What a VM search looks at: machine names, owners, descriptions, OS and product names, builds and versions,
+    /// and the names and URLs of applications.
+    /// </summary>
     Task<IReadOnlyCollection<string>> GetValuesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>What an application search looks at: names, owners, descriptions, components, products and URLs.</summary>
+    Task<IReadOnlyCollection<string>> GetApplicationValuesAsync(CancellationToken cancellationToken = default);
 }

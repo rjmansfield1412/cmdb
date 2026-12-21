@@ -21,6 +21,9 @@ public sealed class AvailabilityZone : AggregateRoot<AvailabilityZoneId>
 
     public string? Description { get; private set; }
 
+    /// <summary>The domain this zone's External URLs live under, unique across zones. Null until someone records it.</summary>
+    public ExternalDomain? ExternalDomain { get; private set; }
+
     public static AvailabilityZone Create(AvailabilityZoneName name, string? description)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -34,4 +37,7 @@ public sealed class AvailabilityZone : AggregateRoot<AvailabilityZoneId>
 
     public void Describe(string? description) =>
         Description = Guard.Optional(description, DescriptionMaxLength, "Description");
+
+    /// <summary>Sets or clears the external domain. URLs already recorded are left as they are.</summary>
+    public void SetExternalDomain(ExternalDomain? domain) => ExternalDomain = domain;
 }

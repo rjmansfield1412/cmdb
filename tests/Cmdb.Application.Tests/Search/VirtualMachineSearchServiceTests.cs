@@ -22,6 +22,27 @@ public class VirtualMachineSearchServiceTests
         Assert.Equal("elastcsearch", correction.Term);
     }
 
+    [Theory]
+    [InlineData("https://DTA.eu.example.com/", "HTTPS://DTA.EU.EXAMPLE.COM")]
+    [InlineData("https://dta.eu.example.com/orders?page=2#top", "HTTPS://DTA.EU.EXAMPLE.COM/ORDERS")]
+    [InlineData("https://", "HTTPS://")]
+    public async Task A_pasted_url_is_searched_in_the_form_it_is_stored(string typed, string expected)
+    {
+        await Service.SearchAsync(new VirtualMachineSearchQuery(Q: typed));
+
+        Assert.Equal([expected], Assert.Single(_search.Calls).Terms.Single());
+    }
+
+    [Fact]
+    public async Task A_url_written_in_a_description_is_still_found_as_typed()
+    {
+        var service = new VirtualMachineSearchService(_search, new FixedVocabulary(["See https://wiki/José", "https://wiki/Jos%C3%A9"]));
+
+        await service.SearchAsync(new VirtualMachineSearchQuery(Q: "https://wiki/José"));
+
+        Assert.Equal(["HTTPS://WIKI/JOSÉ", "HTTPS://WIKI/JOS%C3%A9"], Assert.Single(_search.Calls).Terms.Single());
+    }
+
     [Fact]
     public async Task Filters_and_paging_pass_through()
     {
@@ -75,5 +96,7 @@ public class VirtualMachineSearchServiceTests
     private sealed class FixedVocabulary(IReadOnlyCollection<string> values) : ISearchVocabulary
     {
         public Task<IReadOnlyCollection<string>> GetValuesAsync(CancellationToken cancellationToken = default) => Task.FromResult(values);
+
+        public Task<IReadOnlyCollection<string>> GetApplicationValuesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

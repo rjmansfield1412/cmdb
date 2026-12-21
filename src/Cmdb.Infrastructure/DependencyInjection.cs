@@ -1,4 +1,5 @@
 using Cmdb.Application;
+using Cmdb.Application.Applications;
 using Cmdb.Application.Audit;
 using Cmdb.Application.Search;
 using Cmdb.Domain.Audit;
@@ -54,12 +55,16 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilityZoneRepository, AvailabilityZoneRepository>();
         services.AddScoped<IOsCatalogRepository, OsCatalogRepository>();
         services.AddScoped<IProductCatalogRepository, ProductCatalogRepository>();
+        services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<InventoryRulesService>();
+        services.AddScoped<ApplicationRulesService>();
         services.AddScoped<CatalogRulesService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditLogQuery, EfAuditLogQuery>();
         services.AddScoped<IVirtualMachineSearch, EfVirtualMachineSearch>();
+        services.AddScoped<IApplicationSearch, EfApplicationSearch>();
+        services.AddScoped<IApplicationGraphQuery, EfApplicationGraphQuery>();
         services.AddScoped<ISearchVocabulary, EfSearchVocabulary>();
 
         return services;

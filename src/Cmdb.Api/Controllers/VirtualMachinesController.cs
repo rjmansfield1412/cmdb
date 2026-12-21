@@ -1,3 +1,4 @@
+using Cmdb.Application.Applications;
 using Cmdb.Application.Audit;
 using Cmdb.Application.Search;
 using Cmdb.Application.VirtualMachines;
@@ -10,9 +11,10 @@ namespace Cmdb.Api.Controllers;
 /// <summary>Virtual machines: search, registration, one endpoint per kind of change, and deletion.</summary>
 [ApiController]
 [Route("api/virtual-machines")]
-public sealed class VirtualMachinesController(VirtualMachineService virtualMachines, VirtualMachineSearchService search, AuditLogService auditLog) : ControllerBase
+public sealed class VirtualMachinesController(
+    VirtualMachineService virtualMachines, VirtualMachineSearchService search, ApplicationImpactService impact, AuditLogService auditLog) : ControllerBase
 {
-    /// <param name="q">Free text. Every word must match; misspellings are tolerated.</param>
+    /// <param name="q">Free text, including the names and URLs of applications. Every word must match; misspellings are tolerated.</param>
     /// <param name="zone">Zone ids; repeat for "any of".</param>
     /// <param name="environment">Environments; repeat for "any of".</param>
     /// <param name="os">OS catalogue entry ids; repeat for "any of".</param>
@@ -48,6 +50,10 @@ public sealed class VirtualMachinesController(VirtualMachineService virtualMachi
     public Task<AuditLogPage> History(Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = AuditLogService.DefaultPageSize, CancellationToken cancellationToken = default) =>
         auditLog.GetVmHistoryAsync(id, page, pageSize, cancellationToken);
 
+    /// <summary>The applications on this VM, and those affected through them. Read it before a delete or an environment change, to warn people.</summary>
+    [HttpGet("{id:guid}/impact")]
+    public Task<VirtualMachineImpactDto> Impact(Guid id, CancellationToken cancellationToken) => impact.GetVirtualMachineImpactAsync(id, cancellationToken);
+
     [HttpPost]
     public async Task<ActionResult<VirtualMachineDto>> Register(RegisterVmInput input, CancellationToken cancellationToken)
     {
@@ -58,10 +64,6 @@ public sealed class VirtualMachinesController(VirtualMachineService virtualMachi
     [HttpPut("{id:guid}/name")]
     public Task<VirtualMachineDto> Rename(Guid id, RenameVmInput input, CancellationToken cancellationToken) =>
         virtualMachines.RenameAsync(id, input, cancellationToken);
-
-    [HttpPut("{id:guid}/zone")]
-    public Task<VirtualMachineDto> MoveToZone(Guid id, MoveVmInput input, CancellationToken cancellationToken) =>
-        virtualMachines.MoveToZoneAsync(id, input, cancellationToken);
 
     [HttpPut("{id:guid}/environment")]
     public Task<VirtualMachineDto> ChangeEnvironment(Guid id, ChangeEnvironmentInput input, CancellationToken cancellationToken) =>

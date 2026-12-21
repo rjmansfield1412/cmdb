@@ -4,8 +4,8 @@ using Cmdb.Domain.Inventory;
 
 namespace Cmdb.Application.Audit;
 
-/// <summary>Reads the audit log and VM histories.</summary>
-public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineRepository virtualMachines)
+/// <summary>Reads the audit log and the histories of VMs and applications.</summary>
+public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineRepository virtualMachines, IApplicationRepository applications)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
@@ -30,6 +30,7 @@ public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineReposit
             request.From,
             request.To,
             VirtualMachineId: null,
+            ItemId: null,
             HiddenActions,
             request.Page,
             request.PageSize);
@@ -43,7 +44,18 @@ public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineReposit
         _ = await virtualMachines.GetByIdAsync(new VirtualMachineId(virtualMachineId), cancellationToken).ConfigureAwait(false)
             ?? throw new NotFoundException($"Virtual machine {virtualMachineId} does not exist.");
 
-        var criteria = new AuditLogCriteria([], [], [], null, null, virtualMachineId, HiddenActions, page, pageSize);
+        var criteria = new AuditLogCriteria([], [], [], null, null, virtualMachineId, null, HiddenActions, page, pageSize);
+        return await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>An application's entries, including changes to its components, placements, endpoints and dependencies, newest first.</summary>
+    public async Task<AuditLogPage> GetApplicationHistoryAsync(Guid applicationId, int page = 1, int pageSize = DefaultPageSize, CancellationToken cancellationToken = default)
+    {
+        ValidatePaging(page, pageSize);
+        _ = await applications.GetByIdAsync(new BusinessApplicationId(applicationId), cancellationToken).ConfigureAwait(false)
+            ?? throw new NotFoundException($"Application {applicationId} does not exist.");
+
+        var criteria = new AuditLogCriteria([], [], [], null, null, null, applicationId, HiddenActions, page, pageSize);
         return await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
     }
 

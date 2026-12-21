@@ -18,6 +18,14 @@ internal sealed class VirtualMachineRepository(CmdbDbContext db) : IVirtualMachi
             .SingleOrDefaultAsync(v => EF.Property<string>(v, CmdbDbContext.NormalizedName) == normalized, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<VirtualMachine>> ListByIdsAsync(IReadOnlyCollection<VirtualMachineId> ids, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        return ids.Count == 0
+            ? []
+            : await db.VirtualMachines.Include(v => v.InstalledSoftware).Where(v => ids.Contains(v.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public Task<int> CountInAvailabilityZoneAsync(AvailabilityZoneId zoneId, CancellationToken cancellationToken = default) =>
         db.VirtualMachines.CountAsync(v => v.AvailabilityZoneId == zoneId, cancellationToken);
 

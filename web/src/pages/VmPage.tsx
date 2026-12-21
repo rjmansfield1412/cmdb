@@ -10,15 +10,14 @@ import {
   changeOperatingSystem,
   deleteVirtualMachine,
   getVirtualMachine,
-  moveVirtualMachine,
   renameVirtualMachine,
   updateVmDetails,
 } from '../api/virtualMachines'
-import { auditKey, useOperatingSystems, useZones, vmsKey } from '../app/queries'
+import { auditKey, useOperatingSystems, vmsKey } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataState } from '../components/DataState'
-import { EditableSection } from '../components/EditableSection'
+import { EditableSection, ReadOnlySection } from '../components/EditableSection'
 import { PageHeader } from '../components/PageHeader'
 import { QuerySelect } from '../components/QuerySelect'
 import { HistorySection } from './vm/HistorySection'
@@ -36,7 +35,6 @@ const orNull = (value: string) => (value.trim() ? value.trim() : null)
 
 function Sections({ vm, onSaved }: { vm: VirtualMachine; onSaved: (vm: VirtualMachine) => Promise<void> }) {
   const styles = useStyles()
-  const zones = useZones()
   const operatingSystems = useOperatingSystems()
   const save = async (request: Promise<VirtualMachine>) => onSaved(await request)
 
@@ -53,23 +51,9 @@ function Sections({ vm, onSaved }: { vm: VirtualMachine; onSaved: (vm: VirtualMa
         )}
         save={(name) => save(renameVirtualMachine(vm.id, name.trim()))}
       />
-      <EditableSection
-        title="Zone"
-        view={<Text>{vm.zone.name}</Text>}
-        start={() => vm.zone.id}
-        form={(zoneId, setZoneId) => (
-          <QuerySelect
-            label="Zone"
-            required
-            query={zones}
-            value={zoneId}
-            option={(z) => ({ value: z.id, label: z.name })}
-            fallback={[{ value: vm.zone.id, label: vm.zone.name }]}
-            onChange={setZoneId}
-          />
-        )}
-        save={(zoneId) => save(moveVirtualMachine(vm.id, zoneId))}
-      />
+      <ReadOnlySection title="Zone">
+        <Text>{vm.zone.name}</Text>
+      </ReadOnlySection>
       <EditableSection
         title="Environment"
         view={<Text>{vm.environment}</Text>}

@@ -35,11 +35,9 @@ public class VirtualMachineEndpointTests(CmdbApiFactory factory) : IClassFixture
         var vm = await NewVmAsync(api);
         var id = ApiClient.Id(vm);
         var newName = ApiClient.Unique("renamed");
-        var otherZone = await api.CreateZoneAsync();
         var otherOs = await api.CreateOsAsync();
 
         Assert.Equal(newName, (await api.PutAsync($"/api/virtual-machines/{id}/name", new { name = newName })).GetProperty("name").GetString());
-        Assert.Equal(otherZone, ApiClient.Id((await api.PutAsync($"/api/virtual-machines/{id}/zone", new { zoneId = otherZone })).GetProperty("zone")));
         Assert.Equal("Test", (await api.PutAsync($"/api/virtual-machines/{id}/environment", new { environment = "Test" })).GetProperty("environment").GetString());
 
         var os = (await api.PutAsync($"/api/virtual-machines/{id}/operating-system", new { operatingSystemId = otherOs, build = "5.14.0-503" })).GetProperty("operatingSystem");
@@ -48,6 +46,15 @@ public class VirtualMachineEndpointTests(CmdbApiFactory factory) : IClassFixture
         var details = await api.PutAsync($"/api/virtual-machines/{id}/details", new { owner = "Data team", description = (string?)null });
         Assert.Equal("Data team", details.GetProperty("owner").GetString());
         Assert.Equal(JsonValueKind.Null, details.GetProperty("description").ValueKind);
+    }
+
+    [Fact]
+    public async Task The_zone_cannot_be_changed()
+    {
+        var api = Api;
+        var id = ApiClient.Id(await NewVmAsync(api));
+
+        await api.ExpectAsync(HttpStatusCode.NotFound, HttpMethod.Put, $"/api/virtual-machines/{id}/zone", new { zoneId = await api.CreateZoneAsync() });
     }
 
     [Fact]

@@ -28,5 +28,6 @@ internal sealed class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEn
         builder.HasIndex(e => e.At);
         builder.HasIndex(e => e.UserId);
         builder.HasIndex(e => e.VirtualMachineId);
+        builder.HasIndex(e => e.ItemId);
     }
 }

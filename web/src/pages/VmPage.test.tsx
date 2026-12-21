@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AuditEntry, VirtualMachine } from '../api/types'
 import { fakeApi, problem, type FakeRequest } from '../test/fakeApi'
 import { currentLocation, renderApp } from '../test/renderApp'
-import { referenceRoutes, rhel, vm, zoneWest } from '../test/sampleData'
+import { referenceRoutes, rhel, vm } from '../test/sampleData'
 
 const machine = vm()
 const page = `/virtual-machines/${machine.id}`
@@ -20,7 +20,6 @@ function vmRoutes(extra: Record<string, unknown> = {}) {
     'GET /api/virtual-machines/:id': () => current,
     'GET /api/virtual-machines/:id/history': noHistory,
     'PUT /api/virtual-machines/:id/name': change((b) => ({ name: String(b.name) })),
-    'PUT /api/virtual-machines/:id/zone': change(() => ({ zone: { id: zoneWest.id, name: zoneWest.name } })),
     'PUT /api/virtual-machines/:id/environment': change((b) => ({ environment: b.environment as VirtualMachine['environment'] })),
     'PUT /api/virtual-machines/:id/operating-system': change((b) => ({ operatingSystem: { ...current.operatingSystem, build: b.build as string | null } })),
     'PUT /api/virtual-machines/:id/details': change((b) => ({ owner: b.owner as string | null, description: b.description as string | null })),
@@ -37,6 +36,7 @@ describe('VM page', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'cache-01' })).toBeInTheDocument()
     expect(within(section('Zone')).getByText('US-East')).toBeInTheDocument()
+    expect(within(section('Zone')).queryByRole('button')).not.toBeInTheDocument()
     expect(within(section('Operating system')).getByText(/Red Hat Enterprise Linux 9.4/)).toBeInTheDocument()
     expect(within(section('Operating system')).getByText(/5.14.0-427.el9/)).toBeInTheDocument()
     expect(within(section('Owner and description')).getByText('Platform team')).toBeInTheDocument()
@@ -54,11 +54,6 @@ describe('VM page', () => {
     await user.type(name, 'cache-02')
     await user.click(within(section('Name')).getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'cache-02' })).toBeInTheDocument()
-
-    await user.click(within(section('Zone')).getByRole('button', { name: 'Edit zone' }))
-    await user.selectOptions(within(section('Zone')).getByLabelText(/^zone/i), 'US-West')
-    await user.click(within(section('Zone')).getByRole('button', { name: 'Save' }))
-    expect(await within(section('Zone')).findByText('US-West')).toBeInTheDocument()
 
     await user.click(within(section('Environment')).getByRole('button', { name: 'Edit environment' }))
     await user.selectOptions(within(section('Environment')).getByLabelText(/environment/i), 'Staging')
@@ -79,7 +74,6 @@ describe('VM page', () => {
     expect(await within(section('Owner and description')).findByText('Cache team')).toBeInTheDocument()
 
     expect(api.callsTo('PUT /api/virtual-machines/:id/name')[0].body).toEqual({ name: 'cache-02' })
-    expect(api.callsTo('PUT /api/virtual-machines/:id/zone')[0].body).toEqual({ zoneId: zoneWest.id })
     expect(api.callsTo('PUT /api/virtual-machines/:id/environment')[0].body).toEqual({ environment: 'Staging' })
     expect(api.callsTo('PUT /api/virtual-machines/:id/operating-system')[0].body).toEqual({ operatingSystemId: rhel.id, build: null })
     expect(api.callsTo('PUT /api/virtual-machines/:id/details')[0].body).toEqual({ owner: 'Cache team', description: 'Session cache' })

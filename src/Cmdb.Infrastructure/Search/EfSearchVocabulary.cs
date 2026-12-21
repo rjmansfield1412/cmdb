@@ -1,5 +1,7 @@
 using Cmdb.Application.Search;
+using Cmdb.Domain.Inventory;
 using Cmdb.Infrastructure.Persistence;
+using Cmdb.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cmdb.Infrastructure.Search;
@@ -45,7 +47,63 @@ internal sealed class EfSearchVocabulary(CmdbDbContext db) : ISearchVocabulary
             Add(values, version.Value);
         }
 
+        // Only applications and URLs with a VM behind them: a word found nowhere else would match no VM.
+        var placed = db.Applications.AsNoTracking().Where(a => a.Components.Any(c => c.Placements.Any()));
+        foreach (var name in await placed.Select(a => a.Name).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            Add(values, name.Value);
+        }
+
+        // Joins rather than a SelectMany, which would need SQL APPLY, which SQLite lacks.
+        var reachable =
+            from e in db.Set<Endpoint>().AsNoTracking()
+            join p in db.Set<Placement>()
+                on EF.Property<ApplicationComponentId>(e, ApplicationKeys.ComponentId) equals EF.Property<ApplicationComponentId>(p, ApplicationKeys.ComponentId)
+            join v in db.VirtualMachines on p.VirtualMachineId equals v.Id
+            where v.Environment == e.Environment
+            select e;
+        await AddUrlsAsync(values, reachable, cancellationToken).ConfigureAwait(false);
         return values;
+    }
+
+    public async Task<IReadOnlyCollection<string>> GetApplicationValuesAsync(CancellationToken cancellationToken = default)
+    {
+        var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var applications = await db.Applications.AsNoTracking()
+            .Select(a => new { a.Name, a.Owner, a.Description })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var application in applications)
+        {
+            Add(values, application.Name.Value, application.Owner, application.Description);
+        }
+
+        var components = db.Set<ApplicationComponent>().AsNoTracking();
+        foreach (var name in await components.Select(c => c.Name).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            Add(values, name);
+        }
+
+        // Only products a component uses: a word found nowhere else would match no application.
+        var products = await db.ProductCatalog.AsNoTracking()
+            .Where(p => components.Any(c => c.ProductId == p.Id))
+            .Select(p => new { p.Vendor, p.Name })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var product in products)
+        {
+            Add(values, product.Vendor, product.Name);
+        }
+
+        await AddUrlsAsync(values, db.Set<Endpoint>().AsNoTracking(), cancellationToken).ConfigureAwait(false);
+        return values;
+    }
+
+    private static async Task AddUrlsAsync(HashSet<string> values, IQueryable<Endpoint> endpoints, CancellationToken cancellationToken)
+    {
+        foreach (var url in await endpoints.Select(e => e.Url).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            Add(values, url.Value);
+        }
     }
 
     private static void Add(HashSet<string> values, params string?[] candidates)

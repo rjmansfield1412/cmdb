@@ -16,8 +16,12 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
 
     private readonly List<InstalledSoftware> _installedSoftware = [];
 
-    private VirtualMachine(VirtualMachineId id, MachineName name)
-        : base(id) => Name = name;
+    private VirtualMachine(VirtualMachineId id, MachineName name, AvailabilityZoneId availabilityZoneId)
+        : base(id)
+    {
+        Name = name;
+        AvailabilityZoneId = availabilityZoneId;
+    }
 
     // For the persistence layer.
     private VirtualMachine()
@@ -25,7 +29,7 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
 
     public MachineName Name { get; private set; }
 
-    /// <summary>The zone the VM runs in. Required.</summary>
+    /// <summary>The zone the VM runs in. Required, and fixed once registered.</summary>
     public AvailabilityZoneId AvailabilityZoneId { get; private set; }
 
     public DeploymentEnvironment Environment { get; private set; }
@@ -57,8 +61,7 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        var vm = new VirtualMachine(VirtualMachineId.New(), name);
-        vm.MoveToAvailabilityZone(availabilityZoneId);
+        var vm = new VirtualMachine(VirtualMachineId.New(), name, Guard.Reference(availabilityZoneId, "Availability zone"));
         vm.ChangeEnvironment(environment);
         vm.ChangeOperatingSystem(operatingSystemId, operatingSystemBuild);
         vm.UpdateDetails(owner, description);
@@ -66,9 +69,6 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
     }
 
     public void Rename(MachineName name) => Name = name ?? throw new ArgumentNullException(nameof(name));
-
-    public void MoveToAvailabilityZone(AvailabilityZoneId availabilityZoneId) =>
-        AvailabilityZoneId = Guard.Reference(availabilityZoneId, "Availability zone");
 
     public void ChangeEnvironment(DeploymentEnvironment environment) =>
         Environment = Guard.Defined(environment, "Environment");

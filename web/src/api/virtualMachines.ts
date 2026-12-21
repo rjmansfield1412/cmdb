@@ -44,8 +44,6 @@ export const deleteVirtualMachine = (id: string) => request<void>('DELETE', `${b
 
 export const renameVirtualMachine = (id: string, name: string) =>
   request<VirtualMachine>('PUT', `${base}/${id}/name`, { name })
-export const moveVirtualMachine = (id: string, zoneId: string) =>
-  request<VirtualMachine>('PUT', `${base}/${id}/zone`, { zoneId })
 export const changeEnvironment = (id: string, environment: DeploymentEnvironment) =>
   request<VirtualMachine>('PUT', `${base}/${id}/environment`, { environment })
 export const changeOperatingSystem = (id: string, operatingSystemId: string, build: string | null) =>

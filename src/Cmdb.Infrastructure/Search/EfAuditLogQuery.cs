@@ -55,6 +55,11 @@ internal sealed class EfAuditLogQuery(CmdbDbContext db) : IAuditLogQuery
             entries = entries.Where(e => e.VirtualMachineId == vmId);
         }
 
+        if (criteria.ItemId is { } itemId)
+        {
+            entries = entries.Where(e => e.ItemId == itemId);
+        }
+
         var total = await entries.CountAsync(cancellationToken).ConfigureAwait(false);
         var rows = await (
                 from e in entries

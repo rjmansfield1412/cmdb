@@ -16,6 +16,9 @@ internal sealed class AvailabilityZoneRepository(CmdbDbContext db) : IAvailabili
             .SingleOrDefaultAsync(z => EF.Property<string>(z, CmdbDbContext.NormalizedName) == normalized, cancellationToken);
     }
 
+    public Task<AvailabilityZone?> GetByExternalDomainAsync(ExternalDomain domain, CancellationToken cancellationToken = default) =>
+        db.AvailabilityZones.SingleOrDefaultAsync(z => z.ExternalDomain == domain, cancellationToken);
+
     public async Task<IReadOnlyList<AvailabilityZone>> ListAsync(CancellationToken cancellationToken = default) =>
         await db.AvailabilityZones
             .OrderBy(z => EF.Property<string>(z, CmdbDbContext.NormalizedName))

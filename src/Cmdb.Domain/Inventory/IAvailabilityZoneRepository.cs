@@ -8,6 +8,8 @@ public interface IAvailabilityZoneRepository
     /// <summary>Finds a zone by name, ignoring case.</summary>
     Task<AvailabilityZone?> GetByNameAsync(AvailabilityZoneName name, CancellationToken cancellationToken = default);
 
+    Task<AvailabilityZone?> GetByExternalDomainAsync(ExternalDomain domain, CancellationToken cancellationToken = default);
+
     /// <summary>All zones, ordered by name.</summary>
     Task<IReadOnlyList<AvailabilityZone>> ListAsync(CancellationToken cancellationToken = default);
 

@@ -10,6 +10,9 @@ public interface IVirtualMachineRepository
     /// <summary>Finds a VM by machine name, ignoring case.</summary>
     Task<VirtualMachine?> GetByNameAsync(MachineName name, CancellationToken cancellationToken = default);
 
+    /// <summary>The VMs with these ids; ids that don't exist are left out.</summary>
+    Task<IReadOnlyList<VirtualMachine>> ListByIdsAsync(IReadOnlyCollection<VirtualMachineId> ids, CancellationToken cancellationToken = default);
+
     Task<int> CountInAvailabilityZoneAsync(AvailabilityZoneId zoneId, CancellationToken cancellationToken = default);
 
     Task<int> CountRunningOsAsync(OsCatalogEntryId osId, CancellationToken cancellationToken = default);

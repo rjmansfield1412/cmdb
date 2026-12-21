@@ -165,6 +165,14 @@ Tests first, by layer. Numbers are acceptance criteria.
 - **web:** remove zone editing from `VmPage.tsx` and `moveVirtualMachine` from `api/virtualMachines.ts`, and update their tests. Nothing else until 006.
 - **Docs:** CLAUDE.md glossary, API section, rules and roadmap.
 
+## Changes made while building
+
+- The code that flags affected applications is a small class of its own, `AffectedApplications`, shared by `VirtualMachineService` and `ApplicationService`.
+- `types.ts` in the web app gains the `Application` audit item type, so the audit log shows and filters the new entries. `EditableSection.tsx` gains `ReadOnlySection` for the VM's zone.
+- A URL typed into a search is tidied the same way as a stored one (host case, default port, trailing slash), so a pasted URL finds its endpoint.
+
+- After review: each application row has a version, raised by any change inside the application, so of two people changing one application at the same moment the second gets a 409 and reloads. An External URL recorded before its zone had a domain can keep its URL while its other details change. Percent-escapes in URLs are stored in upper case, so `%2f` and `%2F` count as one URL.
+
 ## Out of scope
 
 - The screens and their warnings (plan 006), including the external domain on the Zones page.
@@ -182,4 +190,4 @@ Tests first, by layer. Numbers are acceptance criteria.
 
 ## Status
 
-Planned. Revised on 2026-12-21 after Rob's comments on zones and external domains. Waiting for Rob's approval.
+Approved by Rob on 2026-12-21, with zone domains (decision 9). Done: reviewed twice, second verdict APPROVE (`review.md`).
