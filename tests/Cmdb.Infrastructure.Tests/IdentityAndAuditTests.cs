@@ -207,4 +207,16 @@ public sealed class IdentityAndAuditTests : IDisposable
 
         Assert.Single(await QueryAsync(to: DateOnly.MaxValue));
     }
+
+    [Fact]
+    public async Task All_users_can_be_listed()
+    {
+        await SaveUserAsync("rob");
+        await SaveUserAsync("ann");
+
+        await using var db = _database.NewContext();
+        var users = await new UserRepository(db).ListAsync();
+
+        Assert.Equal(["ann", "rob"], users.Select(u => u.Username.Value).Order(StringComparer.Ordinal));
+    }
 }

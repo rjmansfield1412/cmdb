@@ -28,6 +28,8 @@ internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRep
 
     public Task<User?> GetByUsernameAsync(Username username, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(u => u.Username == username));
 
+    public Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<User>>([.. Users]);
+
     public void Add(AuditEntry entry) => PendingAudit.Add(entry);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)

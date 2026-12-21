@@ -74,6 +74,7 @@ Four bounded contexts: **Catalog** (`Cmdb.Domain.Catalog`, reference data admini
 | Audit entry | Audit aggregate root, append-only: when, which user, action (SignedIn, SignedOut, Created, Updated, Deleted), item type, item id, item name at the time, the VM it belongs to, and a short summary. No old or new values yet. |
 | Audit log | All audit entries, newest first. Every change writes one entry in the same save as the change (`AuditRecorder`). Sign-ins and sign-outs are stored but not listed until there is an administrator role. |
 | VM history | A VM's own audit entries plus its installed software's. |
+| View | A VM list's search, filters, sort, columns and page, kept in the page address so it can be bookmarked or shared. The column choice is also remembered in the browser. |
 
 Cross-aggregate rules are domain services backed by unique indexes and foreign keys: `CatalogRulesService` keeps catalogue entries unique; `InventoryRulesService` keeps machine and zone names unique, checks that a VM's references exist, and refuses to delete anything a VM uses. Conflicts (taken names, things in use) throw `DomainConflictException`; other broken rules throw `DomainException`.
 
@@ -85,6 +86,7 @@ Routes live under `/api` (OpenAPI at `/openapi/v1.json` in Development). JSON is
 
 - `session`: sign in (POST `{ "username" }`, sets the HttpOnly, SameSite=Strict `cmdb.session` cookie; any other property, such as a password, is a 400), current user (GET), sign out (DELETE). Everything else except `/api/health` needs the cookie.
 - `audit`: the audit log (`?user=&action=&itemType=&from=&to=&page=&pageSize=`).
+- `users`: everyone who has signed in, sorted by display name (for the audit log's person filter).
 
 - `zones`, `catalog/operating-systems`, `catalog/products` (filter `?type=`): list, get, create, update (PUT), delete.
 - `virtual-machines`: search (`?q=&zone=&environment=&os=&product=&productType=&sort=&descending=&page=&pageSize=`), get, register, delete, and one PUT per change: `/name`, `/zone`, `/environment`, `/operating-system`, `/details`.
@@ -102,4 +104,10 @@ Step 3 is plans 002 (API and search), 003 (users, audit log and API additions fo
 
 - Function components and hooks; TypeScript strict; no `any`.
 - API calls live in `web/src/api/`, one module per resource, returning typed results.
-- Every data view handles loading, empty and error states, and is keyboard accessible.
+- Every data view handles loading, empty and error states (`DataState`), and is keyboard accessible.
+- UI: Fluent UI (`@fluentui/react-components`), `react-router` for pages and view state in the address, TanStack Query for server data. Shared reference-data queries live in `web/src/app/queries.ts`; anything about VMs sits under the `vms` query key so one invalidation refreshes lists, pages, counts and history.
+- Use `AppLink` for links inside the app, so they look like Fluent links and keep router behaviour.
+- Keep dialogs mounted and toggle `open`. Unmounting an open Fluent dialog can leave the rest of the page `aria-hidden`. To leave the page from inside a dialog, close it first and navigate with `afterDialogsClose`.
+- Drop-downs fed by the API use `QuerySelect` (loading and error states built in). Return addresses go through `safeReturnTo`.
+- Pages after the first screen are lazy-loaded (`web/src/app/AppRoutes.tsx`).
+- Tests render the whole app at an address (`renderApp`) against a fake API (`fakeApi`), and find things by role and accessible name.

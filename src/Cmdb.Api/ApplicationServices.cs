@@ -17,6 +17,7 @@ internal static class ApplicationServices
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
         services.AddScoped<AuditRecorder>();
         services.AddScoped<SessionService>();
+        services.AddScoped<UserService>();
         services.AddScoped<AuditLogService>();
         services.AddScoped<ZoneService>();
         services.AddScoped<OsCatalogService>();

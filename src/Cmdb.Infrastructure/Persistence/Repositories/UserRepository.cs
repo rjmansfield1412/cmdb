@@ -15,5 +15,8 @@ internal sealed class UserRepository(CmdbDbContext db) : IUserRepository
         return db.Users.SingleOrDefaultAsync(u => EF.Property<string>(u, CmdbDbContext.NormalizedName) == normalized, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken = default) =>
+        await db.Users.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public void Add(User user) => db.Users.Add(user);
 }

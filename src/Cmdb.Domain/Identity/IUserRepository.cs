@@ -8,5 +8,8 @@ public interface IUserRepository
     /// <summary>Finds a user by username, ignoring case.</summary>
     Task<User?> GetByUsernameAsync(Username username, CancellationToken cancellationToken = default);
 
+    /// <summary>All users, in no particular order.</summary>
+    Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken = default);
+
     void Add(User user);
 }

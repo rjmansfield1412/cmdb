@@ -26,6 +26,8 @@ npm install
 npm run dev
 ```
 
+Open http://localhost:5173 and sign in with any username. Passwords are not checked yet, and the password you type is never sent. The VM list is the first screen; the menu leads to zones, operating systems, products and the audit log.
+
 ## Check everything
 
 ```bash

@@ -1,0 +1,26 @@
+import { render } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { AppRoutes } from '../app/AppRoutes'
+import { Providers } from '../app/Providers'
+import { createQueryClient } from '../app/queryClient'
+import { LocationProbe } from './LocationProbe'
+
+/** Renders the whole app at an address (or a history of addresses, ending at the current one), with a fresh cache and no retries. */
+export function renderApp(path: string | string[] = '/') {
+  const entries = Array.isArray(path) ? path : [path]
+  const queryClient = createQueryClient({ queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } })
+  const user = userEvent.setup()
+  const result = render(
+    <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+      <Providers queryClient={queryClient}>
+        <AppRoutes />
+        <LocationProbe />
+      </Providers>
+    </MemoryRouter>,
+  )
+  return { ...result, user, queryClient }
+}
+
+/** The current in-app address (path and query). */
+export const currentLocation = () => document.querySelector('[data-testid="location"]')?.textContent ?? ''
