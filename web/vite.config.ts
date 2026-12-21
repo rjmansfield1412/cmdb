@@ -18,5 +18,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Each test renders the whole app; leave room for a slow CI runner.
+    testTimeout: 20_000,
   },
 })

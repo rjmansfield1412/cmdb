@@ -46,7 +46,8 @@ const software = () => screen.getByRole('region', { name: 'Software' })
 
 /** The page behind a dialog is hidden from assistive technology until the dialog closes. */
 const dialogClosed = async () => {
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  // Wait for the dialog to finish closing (its exit motion included), not just to be hidden, so a test can open it again.
+  await waitFor(() => expect(document.querySelector('[aria-modal="true"]')).toBeNull())
   await screen.findByRole('region', { name: 'Software' }, { timeout: 4000 })
 }
 
