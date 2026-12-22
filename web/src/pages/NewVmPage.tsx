@@ -4,12 +4,13 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { environments, type DeploymentEnvironment } from '../api/types'
 import { registerVirtualMachine } from '../api/virtualMachines'
-import { useOperatingSystems, useZones, vmsKey } from '../app/queries'
+import { refreshInventory, useOperatingSystems, useZones } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { ErrorMessage } from '../components/DataState'
 import { PageHeader } from '../components/PageHeader'
 import { QuerySelect } from '../components/QuerySelect'
 import { clearDraft, loadDraft, saveDraft } from '../lib/draft'
+import { orNull } from '../lib/words'
 import { AppLink } from '../components/AppLink'
 
 const draftKey = 'cmdb.newVm'
@@ -31,8 +32,6 @@ const useStyles = makeStyles({
   form: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM, maxWidth: '560px' },
   actions: { display: 'flex', gap: tokens.spacingHorizontalS },
 })
-
-const orNull = (value: string) => (value.trim() ? value.trim() : null)
 
 export function NewVmPage() {
   usePageTitle('New virtual machine')
@@ -63,7 +62,7 @@ export function NewVmPage() {
       }),
     onSuccess: async (vm) => {
       clearDraft(draftKey)
-      await queryClient.invalidateQueries({ queryKey: vmsKey })
+      await refreshInventory(queryClient)
       navigate(`/virtual-machines/${vm.id}`)
     },
   })
@@ -76,6 +75,7 @@ export function NewVmPage() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (register.isPending) return
     setChecked(true)
     if (missing.name || missing.zone || missing.os) return
     register.mutate()

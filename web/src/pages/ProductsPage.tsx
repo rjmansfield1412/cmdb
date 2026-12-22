@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { createProduct, deleteProduct, updateProduct } from '../api/products'
 import { productTypeLabels, productTypes, type Product, type ProductInput, type ProductType } from '../api/types'
-import { productsKey, vmsKey, useProducts } from '../app/queries'
+import { productsKey, refreshInventory, useProducts } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataState } from '../components/DataState'
@@ -27,9 +27,9 @@ export function ProductsPage() {
   const [editing, setEditing] = useState<{ product?: Product; input: ProductInput } | undefined>()
   const [deleting, setDeleting] = useState<Product | undefined>()
 
-  // VM rows and pages show these names too.
+  // VM and application pages show these names too.
   const refresh = () =>
-    Promise.all([queryClient.invalidateQueries({ queryKey: productsKey }), queryClient.invalidateQueries({ queryKey: vmsKey })])
+    Promise.all([queryClient.invalidateQueries({ queryKey: productsKey }), refreshInventory(queryClient)])
   const save = useMutation({
     mutationFn: ({ product, input }: { product?: Product; input: ProductInput }) =>
       product ? updateProduct(product.id, input) : createProduct(input),

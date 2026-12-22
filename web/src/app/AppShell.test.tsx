@@ -11,6 +11,7 @@ describe('App shell', () => {
     const menu = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(menu).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Virtual machines',
+      'Applications',
       'Zones',
       'Operating systems',
       'Products',

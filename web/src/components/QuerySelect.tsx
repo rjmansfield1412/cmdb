@@ -8,6 +8,8 @@ type Props<T> = {
   onChange: (value: string) => void
   /** The first option, such as "Any zone" or "Choose a zone". Leave out when a value is always chosen. */
   emptyOption?: string
+  /** Which items to offer; all of them when left out. */
+  include?: (item: T) => boolean
   option: (item: T) => { value: string; label: string }
   /** Options to show before the list has loaded, such as the value already saved. */
   fallback?: readonly { value: string; label: string }[]
@@ -18,8 +20,8 @@ type Props<T> = {
 }
 
 /** A drop-down whose options come from the API, with loading and error states. */
-export function QuerySelect<T>({ label, query, value, onChange, emptyOption, option, fallback = [], required, validationMessage, hint, className }: Props<T>) {
-  const options = query.data?.map(option) ?? fallback
+export function QuerySelect<T>({ label, query, value, onChange, emptyOption, include = () => true, option, fallback = [], required, validationMessage, hint, className }: Props<T>) {
+  const options = query.data?.filter(include).map(option) ?? fallback
   const error = query.isError ? (
     <>
       The list of options could not be loaded.{' '}

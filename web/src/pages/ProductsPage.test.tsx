@@ -77,6 +77,22 @@ describe('Products page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
     expect(await within(dialog).findByText(/12 virtual machines use it/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Application components may use it too/)).toBeInTheDocument()
+  })
+
+  it('says a product no VM has must be used by an application component', async () => {
+    fakeApi({
+      'GET /api/catalog/products': [redis],
+      'DELETE /api/catalog/products/:id': problem(409, 'In use.'),
+      'GET /api/virtual-machines': { items: [], totalCount: 0, page: 1, pageSize: 1, corrections: [] },
+    })
+    const { user } = renderApp('/products')
+    await user.click(await screen.findByRole('button', { name: 'Delete Redis' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+    expect(await within(dialog).findByText(/no virtual machine has it installed, but an application component uses it/i)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('link')).not.toBeInTheDocument()
   })
 })
 

@@ -12,7 +12,7 @@ import {
   Text,
   tokens,
 } from '@fluentui/react-components'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import { ErrorMessage } from './DataState'
 import { InUseMessage, type InUseFilter } from './InUseMessage'
@@ -21,13 +21,17 @@ const useStyles = makeStyles({ content: { display: 'flex', flexDirection: 'colum
 
 /**
  * Asks before deleting. With `typeToConfirm`, the Delete button stays disabled until that text (ignoring case)
- * is typed. A 409 answer shows how many VMs use the item when `inUse` says how to find them.
+ * is typed. A 409 answer shows what uses the item when `inUse` says how to find it, and otherwise offers another
+ * try: something else changed first. `children` adds to the description, such as what is affected.
+ * Like a form dialog, it can't be closed while working.
  */
 export function ConfirmDelete({
   open,
   itemLabel,
   actionLabel = 'Delete',
+  title = `${actionLabel} ${itemLabel}?`,
   description,
+  children,
   typeToConfirm,
   inUse,
   deleting,
@@ -39,7 +43,9 @@ export function ConfirmDelete({
   itemLabel: string
   /** The verb on the title and button, such as Uninstall. */
   actionLabel?: string
+  title?: string
   description?: string
+  children?: ReactNode
   typeToConfirm?: string
   inUse?: InUseFilter
   deleting: boolean
@@ -59,14 +65,13 @@ export function ConfirmDelete({
   const conflict = error instanceof ApiError && error.isConflict
 
   return (
-    <Dialog open={open} modalType="alert" onOpenChange={(_, data) => !data.open && cancel()}>
+    <Dialog open={open} modalType="alert" onOpenChange={(_, data) => !data.open && !deleting && cancel()}>
       <DialogSurface>
         <DialogBody>
-          <DialogTitle>
-            {actionLabel} {itemLabel}?
-          </DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogContent className={styles.content}>
             <Text>{description ?? 'This cannot be undone.'}</Text>
+            {open && children}
             {typeToConfirm && (
               <Field label={`Type ${typeToConfirm} to confirm`}>
                 <Input value={typed} onChange={(_, d) => setTyped(d.value)} autoComplete="off" />
@@ -75,7 +80,7 @@ export function ConfirmDelete({
             {conflict && inUse ? (
               <InUseMessage filter={inUse} message={error.message} onLeave={cancel} />
             ) : error ? (
-              <ErrorMessage error={error} title="Not done" />
+              <ErrorMessage error={error} title="Not done" onRetry={conflict ? onConfirm : undefined} />
             ) : null}
           </DialogContent>
           <DialogActions>
@@ -83,7 +88,7 @@ export function ConfirmDelete({
             <Button appearance="primary" disabled={!confirmed} disabledFocusable={deleting} onClick={onConfirm}>
               {deleting ? 'Working…' : actionLabel}
             </Button>
-            <Button onClick={cancel}>Cancel</Button>
+            <Button disabledFocusable={deleting} onClick={cancel}>Cancel</Button>
           </DialogActions>
         </DialogBody>
       </DialogSurface>

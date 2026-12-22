@@ -27,6 +27,19 @@ const page = (items: AuditEntry[], totalCount = items.length, pageNumber = 1) =>
 const lastQuery = (api: ReturnType<typeof fakeApi>) => api.callsTo('GET /api/audit').at(-1)!.query
 
 describe('Audit log', () => {
+  it('filters by applications and links to their pages', async () => {
+    const api = fakeApi({
+      ...referenceRoutes,
+      'GET /api/users': [rob],
+      'GET /api/audit': page([entry({ itemType: 'Application', itemId: 'app-1', itemName: 'DTA', virtualMachineId: null })]),
+    })
+    const { user } = renderApp('/audit')
+    expect(await screen.findByRole('link', { name: 'DTA' })).toHaveAttribute('href', '/applications/app-1')
+
+    await user.selectOptions(screen.getByLabelText('Item type'), 'Application')
+    await waitFor(() => expect(lastQuery(api).get('itemType')).toBe('Application'))
+  })
+
   it('lists entries newest first with who, what and a link to the item', async () => {
     fakeApi({
       ...referenceRoutes,

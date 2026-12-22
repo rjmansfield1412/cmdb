@@ -13,7 +13,7 @@ export function ReturnLink() {
       <MessageBarBody>
         When you're done here,{' '}
         <AppLink inline to={returnTo}>
-          go back to the new virtual machine
+          go back to the new {returnTo.startsWith('/applications') ? 'application' : 'virtual machine'}
         </AppLink>
         . What you typed there is kept.
       </MessageBarBody>

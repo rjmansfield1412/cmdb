@@ -1,22 +1,17 @@
-import { Button, Field, Input, makeStyles, Subtitle2, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text, tokens } from '@fluentui/react-components'
+import { Button, Field, Input, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text } from '@fluentui/react-components'
 import { AddRegular, DeleteRegular, EditRegular } from '@fluentui/react-icons'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { createProduct } from '../../api/products'
 import { installSoftware, uninstallSoftware, updateSoftware } from '../../api/software'
 import { productTypeLabels, type InstalledSoftware, type Product, type ProductInput, type VirtualMachine } from '../../api/types'
-import { productsKey, useProducts } from '../../app/queries'
+import { productsKey, useProducts, vmImpactQuery } from '../../app/queries'
 import { ConfirmDelete } from '../../components/ConfirmDelete'
 import { FormDialog } from '../../components/FormDialog'
 import { ProductPicker } from '../../components/ProductPicker'
+import { Section } from '../../components/Section'
 import { compareVersions } from '../../lib/versionSort'
 import { ProductFields } from '../ProductsPage'
-
-const useStyles = makeStyles({
-  root: { border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, padding: tokens.spacingHorizontalM },
-  heading: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: tokens.spacingVerticalS },
-  title: { margin: 0 },
-})
 
 const label = (s: InstalledSoftware) => `${s.productName} ${s.version}`
 
@@ -27,8 +22,7 @@ type Install = { text: string; product?: Product; newProduct?: ProductInput; ver
 
 /** A VM's installed software: add with the product picker, change version and path, uninstall. */
 export function SoftwareSection({ vm, onChanged }: { vm: VirtualMachine; onChanged: (vm: VirtualMachine) => void | Promise<void> }) {
-  const styles = useStyles()
-  const headingId = useId()
+  const impact = useQuery(vmImpactQuery(vm.id))
   const products = useProducts()
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState<Install | undefined>()
@@ -70,16 +64,17 @@ export function SoftwareSection({ vm, onChanged }: { vm: VirtualMachine; onChang
     },
   })
 
+  // Said unless it is known that no application runs here.
+  const mayAffect = impact.data?.placed.length !== 0
+
   const missingProduct = adding && !adding.product && !adding.newProduct?.name.trim() ? 'Choose a product.' : undefined
   const missingVersion = adding && !adding.version.trim() ? 'Enter the installed version.' : undefined
   const set = (change: Partial<Install>) => adding && setAdding({ ...adding, ...change })
 
   return (
-    <section className={styles.root} aria-labelledby={headingId}>
-      <div className={styles.heading}>
-        <h2 className={styles.title}>
-          <Subtitle2 id={headingId}>Software</Subtitle2>
-        </h2>
+    <Section
+      title="Software"
+      action={
         <Button
           size="small"
           icon={<AddRegular />}
@@ -91,7 +86,8 @@ export function SoftwareSection({ vm, onChanged }: { vm: VirtualMachine; onChang
         >
           Add software
         </Button>
-      </div>
+      }
+    >
       {vm.software.length === 0 ? (
         <Text role="status">No software recorded on this VM yet.</Text>
       ) : (
@@ -166,6 +162,8 @@ export function SoftwareSection({ vm, onChanged }: { vm: VirtualMachine; onChang
             </>
           ) : (
             <ProductPicker
+              required
+              autoFocus
               products={products}
               text={adding.text}
               validationMessage={checked ? missingProduct : undefined}
@@ -208,12 +206,12 @@ export function SoftwareSection({ vm, onChanged }: { vm: VirtualMachine; onChang
           open={removing !== undefined}
           actionLabel="Uninstall"
           itemLabel={removing ? label(removing) : ''}
-          description={removing && `This removes ${label(removing)} from ${vm.name}'s software inventory.`}
+          description={removing && `This removes ${label(removing)} from ${vm.name}'s software inventory.${mayAffect ? ' Applications linked to it will be marked as needing review.' : ''}`}
           deleting={uninstall.isPending}
           error={uninstall.error}
           onConfirm={() => removing && uninstall.mutate(removing)}
           onCancel={() => setRemoving(undefined)}
         />
-    </section>
+    </Section>
   )
 }

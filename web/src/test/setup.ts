@@ -37,3 +37,14 @@ afterEach(() => {
   sessionStorage.clear()
   vi.restoreAllMocks()
 })
+
+// jsdom does no layout: every `offsetParent` is null and the body has no size, so Fluent takes every field for
+// invisible. It then focuses a dialog itself instead of its first field, never treats the dialog as active, and hides
+// it from screen readers 250 ms later. In a browser the first field gets the focus.
+Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this.parentElement
+  },
+})
+document.body.getBoundingClientRect = () => new DOMRect(0, 0, 1024, 768)

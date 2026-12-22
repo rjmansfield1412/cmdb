@@ -1,40 +1,18 @@
-import { Button, makeStyles, Subtitle2, tokens } from '@fluentui/react-components'
+import { Button, makeStyles, tokens } from '@fluentui/react-components'
 import { EditRegular } from '@fluentui/react-icons'
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { ErrorMessage } from './DataState'
+import { Section } from './Section'
 
 const useStyles = makeStyles({
-  root: {
-    border: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusMedium,
-    padding: tokens.spacingHorizontalM,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: tokens.spacingVerticalS,
-  },
-  heading: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
-  title: { margin: 0 },
   form: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS },
   actions: { display: 'flex', gap: tokens.spacingHorizontalS },
 })
 
-/** One part of a page that can't be changed, laid out like the ones that can. */
-export function ReadOnlySection({ title, children }: { title: string; children: ReactNode }) {
-  const styles = useStyles()
-  const headingId = useId()
-  return (
-    <section className={styles.root} aria-labelledby={headingId}>
-      <h2 className={styles.title}>
-        <Subtitle2 id={headingId}>{title}</Subtitle2>
-      </h2>
-      {children}
-    </section>
-  )
-}
-
 /**
  * One part of a page that is edited and saved on its own. `start` makes the form's starting value from the
- * saved data; `save` sends it and resolves once the API has accepted it.
+ * saved data; `save` sends it and resolves once the API has accepted it. Cancel waits for a save in progress, because
+ * the change may already have been made.
  */
 export function EditableSection<T>({
   title,
@@ -50,14 +28,13 @@ export function EditableSection<T>({
   save: (value: T) => Promise<unknown>
 }) {
   const styles = useStyles()
-  const headingId = useId()
   const [value, setValue] = useState<T | undefined>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>()
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (value === undefined) return
+    if (value === undefined || saving) return
     setSaving(true)
     setError(undefined)
     try {
@@ -71,17 +48,16 @@ export function EditableSection<T>({
   }
 
   return (
-    <section className={styles.root} aria-labelledby={headingId}>
-      <div className={styles.heading}>
-        <h2 className={styles.title}>
-          <Subtitle2 id={headingId}>{title}</Subtitle2>
-        </h2>
-        {value === undefined && (
+    <Section
+      title={title}
+      action={
+        value === undefined && (
           <Button size="small" appearance="subtle" icon={<EditRegular />} aria-label={`Edit ${title.toLocaleLowerCase()}`} onClick={() => setValue(start())}>
             Edit
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {value === undefined ? (
         view
       ) : (
@@ -95,6 +71,7 @@ export function EditableSection<T>({
             <Button
               type="button"
               size="small"
+              disabledFocusable={saving}
               onClick={() => {
                 setValue(undefined)
                 setError(undefined)
@@ -105,6 +82,6 @@ export function EditableSection<T>({
           </div>
         </form>
       )}
-    </section>
+    </Section>
   )
 }
