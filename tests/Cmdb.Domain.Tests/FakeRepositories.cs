@@ -4,7 +4,7 @@ using Cmdb.Domain.Inventory;
 namespace Cmdb.Domain.Tests;
 
 /// <summary>In-memory repositories for testing domain services.</summary>
-internal sealed class FakeRepositories : IVirtualMachineRepository, IAvailabilityZoneRepository, IOsCatalogRepository, IProductCatalogRepository
+internal sealed class FakeRepositories : IVirtualMachineRepository, IAvailabilityZoneRepository, IOsCatalogRepository, IProductCatalogRepository, IApplicationRepository
 {
     public List<VirtualMachine> Vms { get; } = [];
 
@@ -66,4 +66,41 @@ internal sealed class FakeRepositories : IVirtualMachineRepository, IAvailabilit
     public void Add(ProductCatalogEntry entry) => Products.Add(entry);
 
     public void Remove(ProductCatalogEntry entry) => Products.Remove(entry);
+
+    // Applications
+    public List<BusinessApplication> Applications { get; } = [];
+
+    public Task<BusinessApplication?> GetByIdAsync(BusinessApplicationId id, CancellationToken cancellationToken = default) => Task.FromResult(Applications.SingleOrDefault(a => a.Id == id));
+
+    public Task<BusinessApplication?> GetByNameAsync(AvailabilityZoneId zoneId, ApplicationName name, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Applications.SingleOrDefault(a => a.AvailabilityZoneId == zoneId && a.Name == name));
+
+    public Task<IReadOnlyList<BusinessApplication>> ListPlacedOnAsync(VirtualMachineId virtualMachineId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BusinessApplication>>(Applications.Where(a => a.Components.Any(c => c.Placements.Any(p => p.VirtualMachineId == virtualMachineId))).ToList());
+
+    public Task<IReadOnlyList<BusinessApplication>> ListDependingOnAsync(BusinessApplicationId id, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BusinessApplication>>(Applications.Where(a => a.Dependencies.Any(d => d.DependsOnId == id)).ToList());
+
+    public Task<IReadOnlyList<UrlUse>> ListUsesOfUrlAsync(EndpointUrl url, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<UrlUse>>(
+            (from a in Applications
+             from c in a.Components
+             from e in c.Endpoints
+             where e.Url == url
+             select new UrlUse(e.Id, a.Name, a.AvailabilityZoneId, e.Exposure)).ToList());
+
+    Task<int> IApplicationRepository.CountInAvailabilityZoneAsync(AvailabilityZoneId zoneId, CancellationToken cancellationToken) => Task.FromResult(Applications.Count(a => a.AvailabilityZoneId == zoneId));
+
+    Task<int> IApplicationRepository.CountWithProductAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken) => Task.FromResult(Applications.Count(a => a.Components.Any(c => c.ProductId == productId)));
+
+    public void Add(BusinessApplication application) => Applications.Add(application);
+
+    public void Remove(BusinessApplication application) => Applications.Remove(application);
+
+    // Additions to the VM and zone repositories
+    public Task<IReadOnlyList<VirtualMachine>> ListByIdsAsync(IReadOnlyCollection<VirtualMachineId> ids, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<VirtualMachine>>(Vms.Where(v => ids.Contains(v.Id)).ToList());
+
+    public Task<AvailabilityZone?> GetByExternalDomainAsync(ExternalDomain domain, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Zones.SingleOrDefault(z => z.ExternalDomain == domain));
 }

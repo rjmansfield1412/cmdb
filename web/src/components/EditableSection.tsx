@@ -18,6 +18,20 @@ const useStyles = makeStyles({
   actions: { display: 'flex', gap: tokens.spacingHorizontalS },
 })
 
+/** One part of a page that can't be changed, laid out like the ones that can. */
+export function ReadOnlySection({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useStyles()
+  const headingId = useId()
+  return (
+    <section className={styles.root} aria-labelledby={headingId}>
+      <h2 className={styles.title}>
+        <Subtitle2 id={headingId}>{title}</Subtitle2>
+      </h2>
+      {children}
+    </section>
+  )
+}
+
 /**
  * One part of a page that is edited and saved on its own. `start` makes the form's starting value from the
  * saved data; `save` sends it and resolves once the API has accepted it.

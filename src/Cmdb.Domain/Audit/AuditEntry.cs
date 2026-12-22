@@ -30,6 +30,7 @@ public enum AuditItemType
     AvailabilityZone = 4,
     OsCatalogEntry = 5,
     ProductCatalogEntry = 6,
+    Application = 7,
 }
 
 /// <summary>

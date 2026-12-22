@@ -1,4 +1,5 @@
 using Cmdb.Api.Identity;
+using Cmdb.Application.Applications;
 using Cmdb.Application.Audit;
 using Cmdb.Application.Catalog;
 using Cmdb.Application.Identity;
@@ -24,6 +25,12 @@ internal static class ApplicationServices
         services.AddScoped<ProductCatalogService>();
         services.AddScoped<VirtualMachineService>();
         services.AddScoped<VirtualMachineSearchService>();
+        services.AddScoped<ApplicationReader>();
+        services.AddScoped<AffectedApplications>();
+        services.AddScoped<ApplicationService>();
+        services.AddScoped<ApplicationCopyService>();
+        services.AddScoped<ApplicationImpactService>();
+        services.AddScoped<ApplicationSearchService>();
         return services;
     }
 }

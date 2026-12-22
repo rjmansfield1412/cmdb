@@ -5,7 +5,8 @@ namespace Cmdb.Domain.Inventory;
 
 /// <summary>
 /// Domain service for Inventory rules that span aggregates: unique machine and zone names, references
-/// from a VM that must exist, and not deleting a zone or catalogue entry that a VM still uses.
+/// from a VM that must exist, and not deleting a zone or catalogue entry that a VM or application still uses.
+/// Rules for applications themselves are in <see cref="ApplicationRulesService"/>.
 /// Catalogue uniqueness is in <see cref="CatalogRulesService"/>. Unique indexes and foreign
 /// keys in the database back these up, so a race between two requests still fails safely.
 /// </summary>
@@ -13,7 +14,8 @@ public sealed class InventoryRulesService(
     IVirtualMachineRepository virtualMachines,
     IAvailabilityZoneRepository zones,
     IOsCatalogRepository osCatalog,
-    IProductCatalogRepository productCatalog)
+    IProductCatalogRepository productCatalog,
+    IApplicationRepository applications)
 {
     /// <param name="name">The proposed machine name.</param>
     /// <param name="exceptId">The VM being renamed, which may keep its own name; null for a new VM.</param>
@@ -33,6 +35,15 @@ public sealed class InventoryRulesService(
         if (existing is not null && existing.Id != exceptId)
         {
             throw new DomainConflictException($"An availability zone named '{existing.Name}' already exists.");
+        }
+    }
+
+    public async Task EnsureExternalDomainIsAvailableAsync(ExternalDomain domain, AvailabilityZoneId exceptId, CancellationToken cancellationToken = default)
+    {
+        var existing = await zones.GetByExternalDomainAsync(domain, cancellationToken).ConfigureAwait(false);
+        if (existing is not null && existing.Id != exceptId)
+        {
+            throw new DomainConflictException($"{domain} is already the external domain of '{existing.Name}'.");
         }
     }
 
@@ -58,20 +69,26 @@ public sealed class InventoryRulesService(
         }
     }
 
-    public async Task EnsureZoneCanBeDeletedAsync(AvailabilityZoneId zoneId, CancellationToken cancellationToken = default) =>
+    public async Task EnsureZoneCanBeDeletedAsync(AvailabilityZoneId zoneId, CancellationToken cancellationToken = default)
+    {
         EnsureUnused(await virtualMachines.CountInAvailabilityZoneAsync(zoneId, cancellationToken).ConfigureAwait(false), "The availability zone still has");
+        EnsureUnused(await applications.CountInAvailabilityZoneAsync(zoneId, cancellationToken).ConfigureAwait(false), "The availability zone still has", "application");
+    }
 
     public async Task EnsureOsEntryCanBeDeletedAsync(OsCatalogEntryId osId, CancellationToken cancellationToken = default) =>
         EnsureUnused(await virtualMachines.CountRunningOsAsync(osId, cancellationToken).ConfigureAwait(false), "This operating system is still used by");
 
-    public async Task EnsureProductCanBeDeletedAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken = default) =>
+    public async Task EnsureProductCanBeDeletedAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken = default)
+    {
         EnsureUnused(await virtualMachines.CountWithProductAsync(productId, cancellationToken).ConfigureAwait(false), "This product is still installed on");
+        EnsureUnused(await applications.CountWithProductAsync(productId, cancellationToken).ConfigureAwait(false), "This product is still used by", "application");
+    }
 
-    private static void EnsureUnused(int count, string prefix)
+    private static void EnsureUnused(int count, string prefix, string user = "virtual machine")
     {
         if (count > 0)
         {
-            throw new DomainConflictException($"{prefix} {count} virtual machine{(count == 1 ? string.Empty : "s")}. Change or delete them first.");
+            throw new DomainConflictException($"{prefix} {count} {user}{(count == 1 ? string.Empty : "s")}. Change or delete them first.");
         }
     }
 }

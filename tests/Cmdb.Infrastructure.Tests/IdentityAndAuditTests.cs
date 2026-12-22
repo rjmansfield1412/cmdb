@@ -38,10 +38,10 @@ public sealed class IdentityAndAuditTests : IDisposable
 
     private async Task<IReadOnlyList<AuditEntryDto>> QueryAsync(
         UserId[]? users = null, AuditAction[]? actions = null, AuditItemType[]? types = null, DateOnly? from = null, DateOnly? to = null,
-        Guid? vmId = null, AuditAction[]? excluded = null, int page = 1, int pageSize = 50)
+        Guid? vmId = null, Guid? itemId = null, AuditAction[]? excluded = null, int page = 1, int pageSize = 50)
     {
         await using var db = _database.NewContext();
-        var result = await new EfAuditLogQuery(db).QueryAsync(new AuditLogCriteria(users ?? [], actions ?? [], types ?? [], from, to, vmId, excluded ?? [], page, pageSize));
+        var result = await new EfAuditLogQuery(db).QueryAsync(new AuditLogCriteria(users ?? [], actions ?? [], types ?? [], from, to, vmId, itemId, excluded ?? [], page, pageSize));
         return result.Items;
     }
 
@@ -106,7 +106,7 @@ public sealed class IdentityAndAuditTests : IDisposable
         Assert.Equal(["new", "middle", "old"], (await QueryAsync()).Select(e => e.ItemName));
 
         await using var db = _database.NewContext();
-        var page = await new EfAuditLogQuery(db).QueryAsync(new AuditLogCriteria([], [], [], null, null, null, [], 2, 2));
+        var page = await new EfAuditLogQuery(db).QueryAsync(new AuditLogCriteria([], [], [], null, null, null, null, [], 2, 2));
         Assert.Equal((3, "old"), (page.TotalCount, Assert.Single(page.Items).ItemName));
     }
 
@@ -218,5 +218,17 @@ public sealed class IdentityAndAuditTests : IDisposable
         var users = await new UserRepository(db).ListAsync();
 
         Assert.Equal(["ann", "rob"], users.Select(u => u.Username.Value).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Filter_by_item_returns_only_that_items_entries()
+    {
+        var rob = await SaveUserAsync("rob");
+        var app = Guid.NewGuid();
+        var at = new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.Zero);
+        await SaveEntryAsync(rob, AuditAction.Created, AuditItemType.Application, at, name: "DTA", itemId: app);
+        await SaveEntryAsync(rob, AuditAction.Created, AuditItemType.Application, at, name: "Elastic");
+
+        Assert.Equal("DTA", Assert.Single(await QueryAsync(itemId: app)).ItemName);
     }
 }

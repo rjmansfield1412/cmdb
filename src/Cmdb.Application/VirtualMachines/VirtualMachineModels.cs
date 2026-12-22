@@ -38,8 +38,6 @@ public sealed record RegisterVmInput(
 
 public sealed record RenameVmInput(string? Name);
 
-public sealed record MoveVmInput(Guid ZoneId);
-
 public sealed record ChangeEnvironmentInput(DeploymentEnvironment Environment);
 
 public sealed record ChangeOperatingSystemInput(Guid OperatingSystemId, string? Build);

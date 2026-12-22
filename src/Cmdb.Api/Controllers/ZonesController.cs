@@ -23,6 +23,11 @@ public sealed class ZonesController(ZoneService zones) : ControllerBase
     [HttpPut("{id:guid}")]
     public Task<ZoneDto> Update(Guid id, ZoneInput input, CancellationToken cancellationToken) => zones.UpdateAsync(id, input, cancellationToken);
 
+    /// <summary>Sets the zone's external domain, or clears it when null.</summary>
+    [HttpPut("{id:guid}/external-domain")]
+    public Task<ZoneDto> SetExternalDomain(Guid id, ExternalDomainInput input, CancellationToken cancellationToken) =>
+        zones.SetExternalDomainAsync(id, input, cancellationToken);
+
     [HttpDelete("{id:guid}")]
     public async Task<NoContentResult> Delete(Guid id, CancellationToken cancellationToken)
     {

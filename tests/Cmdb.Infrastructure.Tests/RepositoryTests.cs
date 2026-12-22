@@ -91,7 +91,6 @@ public sealed class RepositoryTests : IDisposable
         var tomcat = await SaveProductAsync("Tomcat", "Apache");
         var java = await SaveProductAsync("Java", "Oracle", ProductType.Runtime);
         var newOs = await SaveOsAsync();
-        var newZone = await SaveZoneAsync();
         var saved = await SaveVmAsync("app-01", configure: vm => vm.InstallSoftware(Install(tomcat.Id, "9.0")));
         var tomcatInstall = saved.InstalledSoftware.Single().Id;
 
@@ -99,7 +98,6 @@ public sealed class RepositoryTests : IDisposable
         {
             var vm = (await new VirtualMachineRepository(db).GetByIdAsync(saved.Id))!;
             vm.Rename(MachineName.Create("app-02"));
-            vm.MoveToAvailabilityZone(newZone.Id);
             vm.ChangeEnvironment(DeploymentEnvironment.Test);
             vm.ChangeOperatingSystem(newOs.Id, "20348.3000");
             vm.UpdateSoftware(tomcatInstall, ComponentVersion.Create("10.1"), null);
@@ -111,7 +109,6 @@ public sealed class RepositoryTests : IDisposable
         {
             var vm = (await new VirtualMachineRepository(db).GetByIdAsync(saved.Id))!;
             Assert.Equal("app-02", vm.Name.Value);
-            Assert.Equal(newZone.Id, vm.AvailabilityZoneId);
             Assert.Equal(DeploymentEnvironment.Test, vm.Environment);
             Assert.Equal((newOs.Id, "20348.3000"), (vm.OperatingSystemId, vm.OperatingSystemBuild));
             Assert.Equal("10.1", vm.InstalledSoftware.Single(s => s.Id == tomcatInstall).Version.Value);
@@ -317,7 +314,7 @@ public sealed class RepositoryTests : IDisposable
         var zones = new AvailabilityZoneRepository(db);
         var osCatalog = new OsCatalogRepository(db);
         var products = new ProductCatalogRepository(db);
-        var rules = new InventoryRulesService(vms, zones, osCatalog, products);
+        var rules = new InventoryRulesService(vms, zones, osCatalog, products, new ApplicationRepository(db));
 
         Assert.Equal(2, await vms.CountInAvailabilityZoneAsync(zone.Id));
         Assert.Equal(2, await vms.CountRunningOsAsync(os.Id));

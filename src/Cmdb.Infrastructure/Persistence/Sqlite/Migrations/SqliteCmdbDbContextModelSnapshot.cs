@@ -58,6 +58,8 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
 
                     b.HasIndex("At");
 
+                    b.HasIndex("ItemId");
+
                     b.HasIndex("UserId");
 
                     b.HasIndex("VirtualMachineId");
@@ -176,6 +178,58 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("Cmdb.Domain.Inventory.ApplicationComponent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedComponentName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("NormalizedName");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("ApplicationId", "NormalizedComponentName")
+                        .IsUnique();
+
+                    b.ToTable("ApplicationComponents", (string)null);
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.ApplicationDependency", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("DependsOnId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ApplicationId", "DependsOnId");
+
+                    b.HasIndex("DependsOnId");
+
+                    b.ToTable("ApplicationDependencies", (string)null);
+                });
+
             modelBuilder.Entity("Cmdb.Domain.Inventory.AvailabilityZone", b =>
                 {
                     b.Property<Guid>("Id")
@@ -183,6 +237,10 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
 
                     b.Property<string>("Description")
                         .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalDomain")
+                        .HasMaxLength(253)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
@@ -197,10 +255,103 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ExternalDomain")
+                        .IsUnique();
+
                     b.HasIndex("NormalizedName")
                         .IsUnique();
 
                     b.ToTable("AvailabilityZones", (string)null);
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.BusinessApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AvailabilityZoneId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Owner")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AvailabilityZoneId", "NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("Applications", (string)null);
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.Endpoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AvailabilityZoneId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ComponentId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Exposure")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SiteName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComponentId");
+
+                    b.HasIndex("ExternalUrl")
+                        .IsUnique();
+
+                    b.HasIndex("AvailabilityZoneId", "Url")
+                        .IsUnique();
+
+                    b.ToTable("Endpoints", (string)null);
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.InstalledSoftware", b =>
@@ -236,6 +387,60 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .IsUnique();
 
                     b.ToTable("InstalledSoftware", (string)null);
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.Placement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ComponentId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("InstalledSoftwareId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("VirtualMachineId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstalledSoftwareId");
+
+                    b.HasIndex("VirtualMachineId");
+
+                    b.HasIndex("ComponentId", "VirtualMachineId")
+                        .IsUnique();
+
+                    b.ToTable("Placements", (string)null);
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.ReviewReason", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("At")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("What")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.ToTable("ReviewReasons", (string)null);
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.VirtualMachine", b =>
@@ -297,6 +502,53 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Cmdb.Domain.Inventory.ApplicationComponent", b =>
+                {
+                    b.HasOne("Cmdb.Domain.Inventory.BusinessApplication", null)
+                        .WithMany("Components")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Cmdb.Domain.Catalog.ProductCatalogEntry", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.ApplicationDependency", b =>
+                {
+                    b.HasOne("Cmdb.Domain.Inventory.BusinessApplication", null)
+                        .WithMany("Dependencies")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Cmdb.Domain.Inventory.BusinessApplication", null)
+                        .WithMany()
+                        .HasForeignKey("DependsOnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.BusinessApplication", b =>
+                {
+                    b.HasOne("Cmdb.Domain.Inventory.AvailabilityZone", null)
+                        .WithMany()
+                        .HasForeignKey("AvailabilityZoneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.Endpoint", b =>
+                {
+                    b.HasOne("Cmdb.Domain.Inventory.ApplicationComponent", null)
+                        .WithMany("Endpoints")
+                        .HasForeignKey("ComponentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Cmdb.Domain.Inventory.InstalledSoftware", b =>
                 {
                     b.HasOne("Cmdb.Domain.Catalog.ProductCatalogEntry", null)
@@ -308,6 +560,35 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.HasOne("Cmdb.Domain.Inventory.VirtualMachine", null)
                         .WithMany("InstalledSoftware")
                         .HasForeignKey("VirtualMachineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.Placement", b =>
+                {
+                    b.HasOne("Cmdb.Domain.Inventory.ApplicationComponent", null)
+                        .WithMany("Placements")
+                        .HasForeignKey("ComponentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Cmdb.Domain.Inventory.InstalledSoftware", null)
+                        .WithMany()
+                        .HasForeignKey("InstalledSoftwareId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Cmdb.Domain.Inventory.VirtualMachine", null)
+                        .WithMany()
+                        .HasForeignKey("VirtualMachineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.ReviewReason", b =>
+                {
+                    b.HasOne("Cmdb.Domain.Inventory.BusinessApplication", null)
+                        .WithMany("ReviewReasons")
+                        .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -325,6 +606,22 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .HasForeignKey("OperatingSystemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.ApplicationComponent", b =>
+                {
+                    b.Navigation("Endpoints");
+
+                    b.Navigation("Placements");
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Inventory.BusinessApplication", b =>
+                {
+                    b.Navigation("Components");
+
+                    b.Navigation("Dependencies");
+
+                    b.Navigation("ReviewReasons");
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.VirtualMachine", b =>

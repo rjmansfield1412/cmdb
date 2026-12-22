@@ -24,6 +24,22 @@ internal static class Converters
 
     public static readonly ValueConverter<AuditEntryId, Guid> AuditEntryId = new(id => id.Value, value => new AuditEntryId(value));
 
+    public static readonly ValueConverter<BusinessApplicationId, Guid> BusinessApplicationId = new(id => id.Value, value => new BusinessApplicationId(value));
+
+    public static readonly ValueConverter<ApplicationComponentId, Guid> ApplicationComponentId = new(id => id.Value, value => new ApplicationComponentId(value));
+
+    public static readonly ValueConverter<PlacementId, Guid> PlacementId = new(id => id.Value, value => new PlacementId(value));
+
+    public static readonly ValueConverter<EndpointId, Guid> EndpointId = new(id => id.Value, value => new EndpointId(value));
+
+    public static readonly ValueConverter<ReviewReasonId, Guid> ReviewReasonId = new(id => id.Value, value => new ReviewReasonId(value));
+
+    public static readonly ValueConverter<ApplicationName, string> ApplicationName = new(v => v.Value, value => Domain.Inventory.ApplicationName.Create(value));
+
+    public static readonly ValueConverter<EndpointUrl, string> EndpointUrl = new(v => v.Value, value => Domain.Inventory.EndpointUrl.Create(value));
+
+    public static readonly ValueConverter<ExternalDomain, string> ExternalDomain = new(v => v.Value, value => Domain.Inventory.ExternalDomain.Create(value));
+
     public static readonly ValueConverter<Username, string> Username = new(name => name.Value, value => Domain.Identity.Username.Create(value));
 
     public static readonly ValueConverter<MachineName, string> MachineName = new(name => name.Value, value => Domain.Inventory.MachineName.Create(value));
@@ -39,6 +55,8 @@ internal static class Converters
     public static readonly ValueComparer<AvailabilityZoneName> AvailabilityZoneNameComparer = OrdinalComparer<AvailabilityZoneName>(name => name.Value);
 
     public static readonly ValueComparer<Username> UsernameComparer = OrdinalComparer<Username>(name => name.Value);
+
+    public static readonly ValueComparer<ApplicationName> ApplicationNameComparer = OrdinalComparer<ApplicationName>(name => name.Value);
 
     public static readonly ValueComparer<ComponentVersion> ComponentVersionComparer = OrdinalComparer<ComponentVersion>(version => version.Value);
 

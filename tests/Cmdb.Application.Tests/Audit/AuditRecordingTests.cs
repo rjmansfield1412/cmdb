@@ -1,4 +1,3 @@
-using Cmdb.Application.Audit;
 using Cmdb.Application.Catalog;
 using Cmdb.Application.VirtualMachines;
 using Cmdb.Application.Zones;
@@ -6,7 +5,6 @@ using Cmdb.Domain.Audit;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Common;
 using Cmdb.Domain.Inventory;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Cmdb.Application.Tests.Audit;
 
@@ -14,17 +12,14 @@ namespace Cmdb.Application.Tests.Audit;
 public class AuditRecordingTests
 {
     private readonly FakeCmdb _db = new();
-    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 21, 20, 0, 0, TimeSpan.Zero));
 
-    private AuditRecorder Recorder => new(_db, _db, _clock);
+    private ZoneService Zones => _db.ZoneCases;
 
-    private ZoneService Zones => new(_db, new InventoryRulesService(_db, _db, _db, _db), _db, Recorder);
+    private ProductCatalogService Products => _db.ProductCases;
 
-    private ProductCatalogService Products => new(_db, new CatalogRulesService(_db, _db), new InventoryRulesService(_db, _db, _db, _db), _db, Recorder);
+    private OsCatalogService Os => _db.OsCases;
 
-    private OsCatalogService Os => new(_db, new CatalogRulesService(_db, _db), new InventoryRulesService(_db, _db, _db, _db), _db, Recorder);
-
-    private VirtualMachineService Vms => new(_db, _db, _db, _db, new InventoryRulesService(_db, _db, _db, _db), _db, Recorder);
+    private VirtualMachineService Vms => _db.VmCases;
 
     private AuditEntry Last => _db.Audit[^1];
 
@@ -91,7 +86,6 @@ public class AuditRecordingTests
         await Vms.UninstallSoftwareAsync(vm.Id, softwareId);
         Assert.Equal((AuditAction.Deleted, "Uninstalled Redis 7.4.0"), (Last.Action, Last.Summary));
 
-        await Vms.MoveToZoneAsync(vm.Id, new MoveVmInput(zone.Id));
         await Vms.ChangeEnvironmentAsync(vm.Id, new ChangeEnvironmentInput(DeploymentEnvironment.Test));
         await Vms.ChangeOperatingSystemAsync(vm.Id, new ChangeOperatingSystemInput(os.Id, "5.14"));
         await Vms.UpdateDetailsAsync(vm.Id, new UpdateVmDetailsInput("Cache team", null));
@@ -99,7 +93,7 @@ public class AuditRecordingTests
         Assert.Equal((AuditAction.Deleted, "cache-02"), (Last.Action, Last.ItemName));
 
         var vmEntries = _db.Audit.Where(e => e.VirtualMachineId == vm.Id).ToList();
-        Assert.Equal(10, vmEntries.Count);
+        Assert.Equal(9, vmEntries.Count);
         Assert.All(_db.Audit, e => Assert.Equal(_db.UserId, e.UserId));
     }
 

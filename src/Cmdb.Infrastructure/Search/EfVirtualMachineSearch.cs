@@ -1,7 +1,9 @@
+using Cmdb.Application.Applications;
 using Cmdb.Application.Search;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Cmdb.Infrastructure.Persistence;
+using Cmdb.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cmdb.Infrastructure.Search;
@@ -13,7 +15,7 @@ namespace Cmdb.Infrastructure.Search;
 
 /// <summary>
 /// VM search with provider-neutral LINQ: every term is a case-insensitive substring match over the VM's own
-/// fields, its OS entry and its installed software. Upper-case shadow columns are used where they exist;
+/// fields, its OS entry, its installed software, and the applications and URLs it serves. Upper-case shadow columns are used where they exist;
 /// other text is upper-cased in the query (on SQLite with <see cref="Persistence.Sqlite.SqliteFunctions"/>, so
 /// accented letters fold too). A provider with a better text engine can replace this class.
 /// </summary>
@@ -70,12 +72,31 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
             .ConfigureAwait(false);
 
         var versions = await LoadVersionsAsync(page.Select(r => r.Id).ToList(), criteria.VersionsOf, cancellationToken).ConfigureAwait(false);
+        var applications = await LoadApplicationsAsync(page.Select(r => r.Id).ToList(), cancellationToken).ConfigureAwait(false);
         var items = page
             .Select(r => new VirtualMachineSummaryDto(
                 r.Id.Value, r.Name.Value, r.ZoneId.Value, r.ZoneName.Value, r.Environment, r.Os.Id.Value, r.Os.DisplayName, r.Build, r.Owner, r.SoftwareCount,
-                VersionsFor(r.Id, criteria.VersionsOf, versions)))
+                VersionsFor(r.Id, criteria.VersionsOf, versions),
+                applications[r.Id].ToList()))
             .ToList();
         return new SearchPage<VirtualMachineSummaryDto>(items, total);
+    }
+
+    /// <summary>The applications with a component on each VM, by name, in one query.</summary>
+    private async Task<ILookup<VirtualMachineId, ApplicationReferenceDto>> LoadApplicationsAsync(List<VirtualMachineId> vmIds, CancellationToken cancellationToken)
+    {
+        var rows = await (
+                from a in db.Applications.AsNoTracking()
+                from c in a.Components
+                from p in c.Placements
+                where vmIds.Contains(p.VirtualMachineId)
+                select new { p.VirtualMachineId, a.Id, a.Name })
+            .Distinct()
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return rows
+            .OrderBy(r => r.Name.Value, StringComparer.OrdinalIgnoreCase)
+            .ToLookup(r => r.VirtualMachineId, r => new ApplicationReferenceDto(r.Id.Value, r.Name.Value));
     }
 
     /// <summary>Every installed version of the requested products on the given VMs, in one query.</summary>
@@ -155,7 +176,26 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
                 (p.Vendor != null && p.Vendor.ToUpper().Contains(a))))
             .Select(p => p.Id);
 
+        var runningMatchingApplications =
+            from a in db.Applications
+            where alternatives.Any(t => EF.Property<string>(a, CmdbDbContext.NormalizedName).Contains(t))
+            from c in a.Components
+            from p in c.Placements
+            select p.VirtualMachineId;
+
+        // A URL reaches only the component's VMs in the endpoint's own environment.
+        var behindMatchingUrls =
+            from e in db.Set<Endpoint>()
+            where alternatives.Any(t => EF.Property<string>(e, CmdbDbContext.NormalizedUrl).Contains(t))
+            join p in db.Set<Placement>()
+                on EF.Property<ApplicationComponentId>(e, ApplicationKeys.ComponentId) equals EF.Property<ApplicationComponentId>(p, ApplicationKeys.ComponentId)
+            join behind in db.VirtualMachines on p.VirtualMachineId equals behind.Id
+            where behind.Environment == e.Environment
+            select behind.Id;
+
         return vms.Where(v =>
+            runningMatchingApplications.Contains(v.Id) ||
+            behindMatchingUrls.Contains(v.Id) ||
             alternatives.Any(a =>
                 EF.Property<string>(v, CmdbDbContext.NormalizedName).Contains(a) ||
                 (v.Owner != null && v.Owner.ToUpper().Contains(a)) ||

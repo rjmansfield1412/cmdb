@@ -43,6 +43,23 @@ public sealed class ZoneService(IAvailabilityZoneRepository zones, InventoryRule
         return ZoneDto.From(zone);
     }
 
+    /// <summary>Sets or clears the external domain. Separate from <see cref="UpdateAsync"/>, so a rename can't clear it.</summary>
+    public async Task<ZoneDto> SetExternalDomainAsync(Guid id, ExternalDomainInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var zone = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        var domain = string.IsNullOrWhiteSpace(input.ExternalDomain) ? null : ExternalDomain.Create(input.ExternalDomain);
+        if (domain is not null)
+        {
+            await rules.EnsureExternalDomainIsAvailableAsync(domain, zone.Id, cancellationToken).ConfigureAwait(false);
+        }
+
+        zone.SetExternalDomain(domain);
+        Record(AuditAction.Updated, zone, "External domain changed");
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ZoneDto.From(zone);
+    }
+
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var zone = await LoadAsync(id, cancellationToken).ConfigureAwait(false);

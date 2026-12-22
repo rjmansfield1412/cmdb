@@ -25,7 +25,9 @@ internal static class Guard
     /// <summary>Throws unless the value is one of the enum's named members.</summary>
     public static TEnum Defined<TEnum>(TEnum value, string what)
         where TEnum : struct, Enum =>
-        Enum.IsDefined(value) ? value : throw new DomainException($"{what} '{value}' is not one of: {string.Join(", ", Enum.GetNames<TEnum>())}.");
+        Enum.IsDefined(value) ? value
+        : EqualityComparer<TEnum>.Default.Equals(value, default) ? throw new DomainException($"{what} is required. Use one of: {string.Join(", ", Enum.GetNames<TEnum>())}.")
+        : throw new DomainException($"{what} '{value}' is not one of: {string.Join(", ", Enum.GetNames<TEnum>())}.");
 
     /// <summary>Throws if a reference to another aggregate is missing (the default id).</summary>
     public static TId Reference<TId>(TId id, string what)

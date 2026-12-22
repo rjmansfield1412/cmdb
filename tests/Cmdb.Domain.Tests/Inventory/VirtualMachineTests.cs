@@ -41,7 +41,6 @@ public class VirtualMachineTests
         Assert.Throws<DomainException>(() => VirtualMachine.Register(name, AvailabilityZoneId.New(), DeploymentEnvironment.Test, default, null, null, null));
 
         var vm = NewVm();
-        Assert.Throws<DomainException>(() => vm.MoveToAvailabilityZone(default));
         Assert.Throws<DomainException>(() => vm.ChangeEnvironment((DeploymentEnvironment)42));
         Assert.Throws<DomainException>(() => vm.ChangeOperatingSystem(default, null));
     }
@@ -59,14 +58,13 @@ public class VirtualMachineTests
     }
 
     [Fact]
-    public void Rename_move_and_change_environment_os_and_details()
+    public void Rename_and_change_environment_os_and_details()
     {
         var vm = NewVm();
-        var zone = AvailabilityZoneId.New();
+        var zone = vm.AvailabilityZoneId;
         var os = OsCatalogEntryId.New();
 
         vm.Rename(MachineName.Create("web-02"));
-        vm.MoveToAvailabilityZone(zone);
         vm.ChangeEnvironment(DeploymentEnvironment.Test);
         vm.ChangeOperatingSystem(os, " 5.14.0-427.el9 ");
         vm.UpdateDetails("QA", "Staging box");

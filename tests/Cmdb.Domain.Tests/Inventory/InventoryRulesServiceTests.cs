@@ -9,7 +9,7 @@ public class InventoryRulesServiceTests
 {
     private readonly FakeRepositories _db = new();
 
-    private InventoryRulesService Rules => new(_db, _db, _db, _db);
+    private InventoryRulesService Rules => new(_db, _db, _db, _db, _db);
 
     private (AvailabilityZone Zone, OsCatalogEntry Os, ProductCatalogEntry Iis) SeedCatalog()
     {
@@ -76,5 +76,32 @@ public class InventoryRulesServiceTests
         Assert.Contains("1 virtual machine", zoneEx.Message, StringComparison.Ordinal);
         await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureOsEntryCanBeDeletedAsync(os.Id));
         await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureProductCanBeDeletedAsync(iis.Id));
+    }
+
+    [Fact]
+    public async Task Zones_and_products_used_only_by_applications_cannot_be_deleted()
+    {
+        var (zone, _, iis) = SeedCatalog();
+        var app = BusinessApplication.Create(ApplicationName.Create("DTA"), zone.Id, null, null);
+        _db.Applications.Add(app);
+
+        var zoneEx = await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureZoneCanBeDeletedAsync(zone.Id));
+        Assert.Contains("1 application.", zoneEx.Message, StringComparison.Ordinal);
+        await Rules.EnsureProductCanBeDeletedAsync(iis.Id);
+
+        app.AddComponent("Web", ComponentType.Web, iis.Id);
+        await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureProductCanBeDeletedAsync(iis.Id));
+    }
+
+    [Fact]
+    public async Task An_external_domain_belongs_to_one_zone()
+    {
+        var (zone, _, _) = SeedCatalog();
+        zone.SetExternalDomain(ExternalDomain.Create("eu.example.com"));
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureExternalDomainIsAvailableAsync(ExternalDomain.Create("EU.example.com"), AvailabilityZoneId.New()));
+        await Rules.EnsureExternalDomainIsAvailableAsync(ExternalDomain.Create("eu.example.com"), zone.Id);
+        zone.SetExternalDomain(null);
+        Assert.Null(zone.ExternalDomain);
     }
 }

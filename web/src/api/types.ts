@@ -28,6 +28,7 @@ export const auditItemTypes = [
   'AvailabilityZone',
   'OsCatalogEntry',
   'ProductCatalogEntry',
+  'Application',
 ] as const
 export type AuditItemType = 'User' | (typeof auditItemTypes)[number]
 
@@ -38,6 +39,7 @@ export const auditItemTypeLabels: Record<AuditItemType, string> = {
   AvailabilityZone: 'Zone',
   OsCatalogEntry: 'Operating system',
   ProductCatalogEntry: 'Product',
+  Application: 'Application',
 }
 
 export type User = { id: string; username: string; displayName: string }

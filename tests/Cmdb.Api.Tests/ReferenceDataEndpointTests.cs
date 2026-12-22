@@ -197,14 +197,21 @@ public class ReferenceDataEndpointTests(CmdbApiFactory factory) : IClassFixture<
         Assert.Superset(
             new HashSet<string>
             {
-                "/api/zones", "/api/zones/{id}",
+                "/api/zones", "/api/zones/{id}", "/api/zones/{id}/external-domain",
                 "/api/catalog/operating-systems", "/api/catalog/operating-systems/{id}",
                 "/api/catalog/products", "/api/catalog/products/{id}",
                 "/api/virtual-machines", "/api/virtual-machines/{id}",
-                "/api/virtual-machines/{id}/name", "/api/virtual-machines/{id}/zone", "/api/virtual-machines/{id}/environment",
+                "/api/virtual-machines/{id}/name", "/api/virtual-machines/{id}/environment",
                 "/api/virtual-machines/{id}/operating-system", "/api/virtual-machines/{id}/details",
                 "/api/virtual-machines/{id}/software", "/api/virtual-machines/{id}/software/{softwareId}",
-                "/api/virtual-machines/{id}/history", "/api/session", "/api/audit", "/api/users",
+                "/api/virtual-machines/{id}/history", "/api/virtual-machines/{id}/impact",
+                "/api/applications", "/api/applications/{id}", "/api/applications/{id}/name", "/api/applications/{id}/details",
+                "/api/applications/{id}/dependencies", "/api/applications/{id}/dependencies/{dependsOnId}",
+                "/api/applications/{id}/review", "/api/applications/{id}/copies", "/api/applications/{id}/impact", "/api/applications/{id}/history",
+                "/api/applications/{id}/components", "/api/applications/{id}/components/{componentId}",
+                "/api/applications/{id}/components/{componentId}/placements", "/api/applications/{id}/components/{componentId}/placements/{placementId}",
+                "/api/applications/{id}/components/{componentId}/endpoints", "/api/applications/{id}/components/{componentId}/endpoints/{endpointId}",
+                "/api/session", "/api/audit", "/api/users",
             },
             paths);
     }

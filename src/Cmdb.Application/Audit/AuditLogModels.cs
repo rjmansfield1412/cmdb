@@ -17,7 +17,8 @@ public sealed record AuditEntryDto(
 
 /// <summary>
 /// Audit log filters for the query port. Empty lists mean "any". <see cref="From"/> and <see cref="To"/> are
-/// inclusive UTC dates. When <see cref="VirtualMachineId"/> is set, only that VM's entries (and its software's) match.
+/// inclusive UTC dates. When <see cref="VirtualMachineId"/> is set, only that VM's entries (and its software's) match;
+/// when <see cref="ItemId"/> is set, only that item's own entries do.
 /// </summary>
 public sealed record AuditLogCriteria(
     IReadOnlyList<UserId> Users,
@@ -26,6 +27,7 @@ public sealed record AuditLogCriteria(
     DateOnly? From,
     DateOnly? To,
     Guid? VirtualMachineId,
+    Guid? ItemId,
     IReadOnlyList<AuditAction> ExcludedActions,
     int Page,
     int PageSize);
