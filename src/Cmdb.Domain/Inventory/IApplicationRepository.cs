@@ -27,6 +27,8 @@ public interface IApplicationRepository
     /// <summary>Number of applications with a component that uses the product.</summary>
     Task<int> CountWithProductAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken = default);
 
+    Task<int> CountOwnedByAsync(TeamId teamId, CancellationToken cancellationToken = default);
+
     void Add(BusinessApplication application);
 
     void Remove(BusinessApplication application);

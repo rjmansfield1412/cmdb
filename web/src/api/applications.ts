@@ -17,6 +17,7 @@ const base = '/api/applications'
 export type ApplicationSearch = {
   q?: string
   zone?: string
+  owner?: string
   environment?: DeploymentEnvironment
   needsReview?: boolean
   sort?: ApplicationSortField
@@ -45,8 +46,8 @@ export const getApplicationImpact = (id: string, signal?: AbortSignal) =>
 export const createApplication = (input: ApplicationInput) => request<Application>('POST', base, input)
 export const deleteApplication = (id: string) => request<void>('DELETE', `${base}/${id}`)
 export const renameApplication = (id: string, name: string) => request<Application>('PUT', `${base}/${id}/name`, { name })
-export const updateApplicationDetails = (id: string, owner: string | null, description: string | null) =>
-  request<Application>('PUT', `${base}/${id}/details`, { owner, description })
+export const updateApplicationDetails = (id: string, ownerId: string | null, description: string | null) =>
+  request<Application>('PUT', `${base}/${id}/details`, { ownerId, description })
 
 /** Clears only the given reasons, so one that arrived since the page loaded is kept. */
 export const markReviewed = (id: string, reasonIds: string[]) => request<Application>('POST', `${base}/${id}/review`, { reasonIds })

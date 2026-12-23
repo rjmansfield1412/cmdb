@@ -19,7 +19,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
 import { searchApplications } from '../api/applications'
 import { environments } from '../api/types'
-import { applicationsKey, useZones } from '../app/queries'
+import { applicationsKey, useTeams, useZones } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { useSearchText } from '../app/useSearchText'
 import { AppLink } from '../components/AppLink'
@@ -46,6 +46,7 @@ export function ApplicationListPage() {
   const styles = useStyles()
   const navigate = useNavigate()
   const zones = useZones()
+  const teams = useTeams()
   const [params, setParams] = useSearchParams()
   const view = readApplicationView(params)
 
@@ -60,7 +61,7 @@ export function ApplicationListPage() {
     queryFn: ({ signal }) => searchApplications(request, signal),
     placeholderData: keepPreviousData,
   })
-  const filtered = Boolean(request.q || view.zone || view.environment || view.needsReview !== undefined)
+  const filtered = Boolean(request.q || view.zone || view.environment || view.owner || view.needsReview !== undefined)
 
   return (
     <section>
@@ -99,6 +100,15 @@ export function ApplicationListPage() {
             ))}
           </Select>
         </Field>
+        <QuerySelect
+          label="Owner"
+          className={styles.filter}
+          query={teams}
+          value={view.owner ?? ''}
+          emptyOption="Any owner"
+          option={(t) => ({ value: t.id, label: t.name })}
+          onChange={(v) => update({ owner: v || undefined })}
+        />
         <Field label="Review" className={styles.filter}>
           <Select
             value={view.needsReview === undefined ? '' : view.needsReview ? 'yes' : 'no'}
@@ -115,7 +125,7 @@ export function ApplicationListPage() {
             icon={<DismissRegular />}
             onClick={() => {
               setText('')
-              update({ q: '', zone: undefined, environment: undefined, needsReview: undefined })
+              update({ q: '', zone: undefined, environment: undefined, owner: undefined, needsReview: undefined })
             }}
           >
             Clear filters
@@ -151,7 +161,7 @@ export function ApplicationListPage() {
                         <AppLink to={`/applications/${row.id}`}>{row.name}</AppLink>
                       </TableCell>
                       <TableCell>{row.zoneName}</TableCell>
-                      <TableCell>{row.owner}</TableCell>
+                      <TableCell>{row.owner?.name}</TableCell>
                       <TableCell>{row.componentCount}</TableCell>
                       <TableCell>
                         {row.needsReview && (

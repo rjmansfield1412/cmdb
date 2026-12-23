@@ -17,8 +17,8 @@ internal sealed class InstalledSoftwareConfiguration : IEntityTypeConfiguration<
         builder.Property(s => s.ProductId).HasConversion(Converters.ProductCatalogEntryId).IsRequired();
         builder.HasOne<ProductCatalogEntry>().WithMany().HasForeignKey(s => s.ProductId).IsRequired().OnDelete(DeleteBehavior.Restrict);
 
-        builder.Property(s => s.Version).HasConversion(Converters.ComponentVersion, Converters.ComponentVersionComparer).HasMaxLength(ComponentVersion.MaxLength).IsRequired();
-        builder.Property<string>(CmdbDbContext.NormalizedVersion).HasMaxLength(ComponentVersion.MaxLength).IsRequired();
+        builder.Property(s => s.Version).HasConversion(Converters.SoftwareVersion, Converters.SoftwareVersionComparer).HasMaxLength(SoftwareVersion.MaxLength).IsRequired();
+        builder.Property<string>(CmdbDbContext.NormalizedVersion).HasMaxLength(SoftwareVersion.MaxLength).IsRequired();
         builder.Property(s => s.InstallPath).HasMaxLength(InstalledSoftware.InstallPathMaxLength);
 
         // Same product at the same version only once per VM (backs up the aggregate's rule).

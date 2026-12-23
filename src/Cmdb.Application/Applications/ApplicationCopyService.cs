@@ -27,7 +27,7 @@ public sealed class ApplicationCopyService(
         await rules.EnsureZoneExistsAsync(target, cancellationToken).ConfigureAwait(false);
         await rules.EnsureNameIsAvailableAsync(target, source.Name, null, cancellationToken).ConfigureAwait(false);
 
-        var copy = BusinessApplication.Create(source.Name, target, source.Owner, source.Description);
+        var copy = BusinessApplication.Create(source.Name, target, source.OwnerId, source.Description);
         var urlsLeftOut = await CopyComponentsAsync(source, copy, cancellationToken).ConfigureAwait(false);
         var dependenciesLeftOut = await CopyDependenciesAsync(source, copy, cancellationToken).ConfigureAwait(false);
 

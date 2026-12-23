@@ -20,6 +20,8 @@ public interface IVirtualMachineRepository
     /// <summary>Number of VMs with at least one version of the product installed.</summary>
     Task<int> CountWithProductAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken = default);
 
+    Task<int> CountOwnedByAsync(TeamId teamId, CancellationToken cancellationToken = default);
+
     void Add(VirtualMachine virtualMachine);
 
     void Remove(VirtualMachine virtualMachine);

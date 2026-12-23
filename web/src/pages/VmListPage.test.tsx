@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { productColumn } from '../lib/viewParams'
 import { fakeApi, problem } from '../test/fakeApi'
 import { currentLocation, renderApp } from '../test/renderApp'
-import { elastic, redis, referenceRoutes, searchResult, summary, zoneWest } from '../test/sampleData'
+import { elastic, platformTeam, redis, referenceRoutes, searchResult, summary, zoneWest } from '../test/sampleData'
 
 const headers = () => within(screen.getByRole('table', { name: 'Virtual machines' })).getAllByRole('columnheader').map((h) => h.textContent)
 
@@ -33,20 +33,21 @@ describe('VM list', () => {
     expect(currentLocation()).toBe('/virtual-machines?q=redis+prod')
   })
 
-  it('filters by zone, environment, OS, product and product type', async () => {
+  it('filters by zone, environment, owner, OS, product and product type', async () => {
     const api = fakeApi({ ...referenceRoutes, 'GET /api/virtual-machines': searchResult([summary()]) })
     const { user } = renderApp('/virtual-machines')
     await screen.findByRole('link', { name: 'cache-01' })
 
     await user.selectOptions(screen.getByLabelText('Zone'), 'US-West')
     await user.selectOptions(screen.getByLabelText('Environment'), 'Test')
+    await user.selectOptions(screen.getByLabelText('Owner'), 'Platform team')
     await user.selectOptions(screen.getByLabelText('Operating system'), 'Red Hat Enterprise Linux 9.4')
     await user.selectOptions(screen.getByLabelText('Product'), 'Redis')
     await user.selectOptions(screen.getByLabelText('Product type'), 'Container platform')
 
     await waitFor(() => expect(lastSearch(api).get('productType')).toBe('ContainerPlatform'))
     const query = lastSearch(api)
-    expect([query.get('zone'), query.get('environment'), query.get('os'), query.get('product')]).toEqual([zoneWest.id, 'Test', expect.any(String), redis.id])
+    expect([query.get('zone'), query.get('environment'), query.get('owner'), query.get('os'), query.get('product')]).toEqual([zoneWest.id, 'Test', platformTeam.id, expect.any(String), redis.id])
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }))
     await waitFor(() => expect(currentLocation()).toBe('/virtual-machines'))

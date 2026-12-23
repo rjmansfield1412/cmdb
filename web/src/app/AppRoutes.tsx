@@ -16,6 +16,7 @@ const ApplicationPage = lazy(() => import('../pages/ApplicationPage').then((m) =
 const ZonesPage = lazy(() => import('../pages/ZonesPage').then((m) => ({ default: m.ZonesPage })))
 const OperatingSystemsPage = lazy(() => import('../pages/OperatingSystemsPage').then((m) => ({ default: m.OperatingSystemsPage })))
 const ProductsPage = lazy(() => import('../pages/ProductsPage').then((m) => ({ default: m.ProductsPage })))
+const TeamsPage = lazy(() => import('../pages/TeamsPage').then((m) => ({ default: m.TeamsPage })))
 const AuditLogPage = lazy(() => import('../pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })))
 
 const page = (element: ReactNode) => <Suspense fallback={<Spinner size="small" label="Loading page…" role="status" />}>{element}</Suspense>
@@ -36,6 +37,7 @@ export function AppRoutes() {
           <Route path="/zones" element={page(<ZonesPage />)} />
           <Route path="/operating-systems" element={page(<OperatingSystemsPage />)} />
           <Route path="/products" element={page(<ProductsPage />)} />
+          <Route path="/teams" element={page(<TeamsPage />)} />
           <Route path="/audit" element={page(<AuditLogPage />)} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

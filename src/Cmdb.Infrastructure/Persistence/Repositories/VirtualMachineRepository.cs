@@ -35,6 +35,9 @@ internal sealed class VirtualMachineRepository(CmdbDbContext db) : IVirtualMachi
     public Task<int> CountWithProductAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken = default) =>
         db.VirtualMachines.CountAsync(v => v.InstalledSoftware.Any(s => s.ProductId == productId), cancellationToken);
 
+    public Task<int> CountOwnedByAsync(TeamId teamId, CancellationToken cancellationToken = default) =>
+        db.VirtualMachines.CountAsync(v => v.OwnerId == teamId, cancellationToken);
+
     public void Add(VirtualMachine virtualMachine) => db.VirtualMachines.Add(virtualMachine);
 
     public void Remove(VirtualMachine virtualMachine) => db.VirtualMachines.Remove(virtualMachine);

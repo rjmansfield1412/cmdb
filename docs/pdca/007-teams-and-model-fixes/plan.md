@@ -128,6 +128,14 @@ Written before each layer's code. Numbers are acceptance criteria.
 - **Size.** Teams touch every layer. If the pull request gets too big, B to E can go first in their own.
 - **The upgrade deletes owner text.** That is safe only while there is no real data, so this must merge before real data is entered.
 
+## Plan changes
+
+Made while building, on 2026-12-23:
+
+- The impact API's `otherPlacements` is now `othersInEnvironment`: a component's other VMs in the same environment, to match the new review reasons. The screens say "its only VM in Production".
+- A failed "Add team" because someone else has just added it selects theirs and says so, rather than asking.
+- Product editing asks for a yes when the name changes; products have no edition or version of their own.
+
 ## Status
 
-Planned. Waiting for Rob's approval.
+Done. Approved by Rob and built on 2026-12-23.

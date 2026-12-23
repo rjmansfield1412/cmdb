@@ -11,7 +11,6 @@ namespace Cmdb.Domain.Inventory;
 /// </summary>
 public sealed class BusinessApplication : AggregateRoot<BusinessApplicationId>
 {
-    public const int OwnerMaxLength = 200;
     public const int DescriptionMaxLength = 1000;
 
     /// <summary>A review reason names at most this many components, then says how many more there are.</summary>
@@ -37,7 +36,8 @@ public sealed class BusinessApplication : AggregateRoot<BusinessApplicationId>
     /// <summary>The zone this record describes. Fixed: another zone's deployment is another record.</summary>
     public AvailabilityZoneId AvailabilityZoneId { get; private set; }
 
-    public string? Owner { get; private set; }
+    /// <summary>The team responsible for the application, if known.</summary>
+    public TeamId? OwnerId { get; private set; }
 
     public string? Description { get; private set; }
 
@@ -49,21 +49,21 @@ public sealed class BusinessApplication : AggregateRoot<BusinessApplicationId>
 
     public bool NeedsReview => _reviewReasons.Count > 0;
 
-    public static BusinessApplication Create(ApplicationName name, AvailabilityZoneId availabilityZoneId, string? owner, string? description)
+    public static BusinessApplication Create(ApplicationName name, AvailabilityZoneId availabilityZoneId, TeamId? ownerId, string? description)
     {
         ArgumentNullException.ThrowIfNull(name);
         var application = new BusinessApplication(BusinessApplicationId.New(), name, Guard.Reference(availabilityZoneId, "Availability zone"));
-        application.UpdateDetails(owner, description);
+        application.UpdateDetails(ownerId, description);
         return application;
     }
 
     public void Rename(ApplicationName name) => Name = name ?? throw new ArgumentNullException(nameof(name));
 
-    public void UpdateDetails(string? owner, string? description)
+    public void UpdateDetails(TeamId? ownerId, string? description)
     {
-        var validOwner = Guard.Optional(owner, OwnerMaxLength, "Owner");
+        var validOwner = Guard.OptionalReference(ownerId, "Owner");
         var validDescription = Guard.Optional(description, DescriptionMaxLength, "Description");
-        Owner = validOwner;
+        OwnerId = validOwner;
         Description = validDescription;
     }
 
@@ -138,34 +138,58 @@ public sealed class BusinessApplication : AggregateRoot<BusinessApplicationId>
     }
 
     /// <summary>A VM was deleted: removes the placements on it and asks for a review.</summary>
-    public void LoseVirtualMachine(VirtualMachineId virtualMachineId, MachineName machineName, ChangeStamp change)
+    /// <param name="virtualMachineId">The deleted VM.</param>
+    /// <param name="machineName">Its name, for the reason.</param>
+    /// <param name="environment">The environment it was in.</param>
+    /// <param name="othersInEnvironment">The other VMs this application is placed on in that environment. The application can't see VMs' environments itself.</param>
+    /// <param name="change">When, and who.</param>
+    public void LoseVirtualMachine(
+        VirtualMachineId virtualMachineId, MachineName machineName, DeploymentEnvironment environment, IReadOnlySet<VirtualMachineId> othersInEnvironment, ChangeStamp change)
     {
-        var losses = ComponentsOn(virtualMachineId)
-            .Select(c => c.Placements.Count == 1 ? $"{c.Name} lost its only placement." : $"{c.Name} lost a placement.")
-            .ToList();
-        if (losses.Count == 0)
+        var components = ComponentsOn(virtualMachineId);
+        if (components.Count == 0)
         {
             return;
         }
+
+        // The worst news first, so it is never among those left unnamed.
+        var gone = WithNoneOf(components, othersInEnvironment);
+        var goneNamed = Math.Min(gone.Count, MaxNamedComponents);
+        var losses = Losses(gone, goneNamed, $"has no VMs left in {environment}", $"have no VMs left in {environment}")
+            .Concat(Losses(components.Except(gone).ToList(), MaxNamedComponents - goneNamed, "lost a placement", "lost a placement"));
 
         foreach (var component in _components)
         {
             component.RemovePlacementsOn(virtualMachineId);
         }
 
-        var more = losses.Count > MaxNamedComponents ? $" So did {losses.Count - MaxNamedComponents} more." : string.Empty;
-        NeedReview($"{machineName} was deleted. {string.Join(' ', losses.Take(MaxNamedComponents))}{more}", change);
+        NeedReview($"{machineName} was deleted. {string.Join(' ', losses)}", change);
     }
 
     /// <summary>A VM moved to another environment: its placements stay, but it now serves other URLs, so asks for a review.</summary>
+    /// <param name="virtualMachineId">The VM that moved.</param>
+    /// <param name="machineName">Its name, for the reason.</param>
+    /// <param name="from">The environment it left.</param>
+    /// <param name="to">The environment it is in now.</param>
+    /// <param name="othersInFrom">The other VMs this application is placed on in the environment it left.</param>
+    /// <param name="change">When, and who.</param>
     public void NoteEnvironmentChange(
-        VirtualMachineId virtualMachineId, MachineName machineName, DeploymentEnvironment from, DeploymentEnvironment to, ChangeStamp change)
+        VirtualMachineId virtualMachineId,
+        MachineName machineName,
+        DeploymentEnvironment from,
+        DeploymentEnvironment to,
+        IReadOnlySet<VirtualMachineId> othersInFrom,
+        ChangeStamp change)
     {
         var components = ComponentsOn(virtualMachineId);
-        if (components.Count > 0)
+        if (components.Count == 0)
         {
-            NeedReview($"{machineName} moved from {from} to {to}. It runs {Names(components)}.", change);
+            return;
         }
+
+        var gone = WithNoneOf(components, othersInFrom);
+        var leftBehind = gone.Count == 0 ? string.Empty : $" {Names(gone)} {(gone.Count == 1 ? "has" : "have")} no VMs left in {from}.";
+        NeedReview($"{machineName} moved from {from} to {to}. It runs {Names(components)}.{leftBehind}", change);
     }
 
     /// <summary>Software was uninstalled: placements that used it keep their VM but lose the link, and it asks for a review.</summary>
@@ -221,6 +245,26 @@ public sealed class BusinessApplication : AggregateRoot<BusinessApplicationId>
             .Where(c => c.Placements.Any(p => p.VirtualMachineId == virtualMachineId))
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+    /// <summary>The components that are not placed on any of these VMs.</summary>
+    private static List<ApplicationComponent> WithNoneOf(List<ApplicationComponent> components, IReadOnlySet<VirtualMachineId> virtualMachines)
+    {
+        ArgumentNullException.ThrowIfNull(virtualMachines);
+        return components.Where(c => !c.Placements.Any(p => virtualMachines.Contains(p.VirtualMachineId))).ToList();
+    }
+
+    /// <summary>One sentence for each of the first components, then one that counts the rest.</summary>
+    private static List<string> Losses(List<ApplicationComponent> components, int named, string one, string several)
+    {
+        var sentences = components.Take(named).Select(c => $"{c.Name} {one}.").ToList();
+        var unnamed = components.Count - sentences.Count;
+        if (unnamed > 0)
+        {
+            sentences.Add(unnamed == 1 ? $"1 more component {one}." : $"{unnamed} more components {several}.");
+        }
+
+        return sentences;
+    }
 
     private static string Names(List<ApplicationComponent> components)
     {

@@ -26,7 +26,8 @@ internal sealed class VirtualMachineConfiguration : IEntityTypeConfiguration<Vir
         builder.HasOne<OsCatalogEntry>().WithMany().HasForeignKey(v => v.OperatingSystemId).IsRequired().OnDelete(DeleteBehavior.Restrict);
         builder.Property(v => v.OperatingSystemBuild).HasMaxLength(VirtualMachine.BuildMaxLength);
 
-        builder.Property(v => v.Owner).HasMaxLength(VirtualMachine.OwnerMaxLength);
+        builder.Property(v => v.OwnerId).HasConversion(Converters.TeamId);
+        builder.HasOne<Team>().WithMany().HasForeignKey(v => v.OwnerId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(v => v.Description).HasMaxLength(VirtualMachine.DescriptionMaxLength);
 
         builder.Ignore(v => v.ReferencedProducts);

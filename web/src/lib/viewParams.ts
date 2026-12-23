@@ -32,6 +32,8 @@ export type VmView = {
   q: string
   zone: string | undefined
   environment: DeploymentEnvironment | undefined
+  /** The owning team's id. */
+  owner: string | undefined
   os: string | undefined
   product: string | undefined
   productType: ProductType | undefined
@@ -77,6 +79,7 @@ export function readView(params: URLSearchParams, savedColumns?: readonly Column
     q: params.get('q') ?? '',
     zone: idParam(params.get('zone')),
     environment: oneOf(environments, params.get('environment')),
+    owner: idParam(params.get('owner')),
     os: idParam(params.get('os')),
     product: idParam(params.get('product')),
     productType: oneOf(productTypes, params.get('productType')),
@@ -96,6 +99,7 @@ export function writeView(view: VmView): URLSearchParams {
   set('q', view.q.trim() ? view.q : undefined)
   set('zone', view.zone)
   set('environment', view.environment)
+  set('owner', view.owner)
   set('os', view.os)
   set('product', view.product)
   set('productType', view.productType)

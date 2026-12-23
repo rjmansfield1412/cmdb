@@ -43,8 +43,9 @@ public class VirtualMachineEndpointTests(CmdbApiFactory factory) : IClassFixture
         var os = (await api.PutAsync($"/api/virtual-machines/{id}/operating-system", new { operatingSystemId = otherOs, build = "5.14.0-503" })).GetProperty("operatingSystem");
         Assert.Equal((otherOs, "5.14.0-503"), (ApiClient.Id(os), os.GetProperty("build").GetString()));
 
-        var details = await api.PutAsync($"/api/virtual-machines/{id}/details", new { owner = "Data team", description = (string?)null });
-        Assert.Equal("Data team", details.GetProperty("owner").GetString());
+        var team = ApiClient.Unique("Data team");
+        var details = await api.PutAsync($"/api/virtual-machines/{id}/details", new { ownerId = await api.CreateTeamAsync(team), description = (string?)null });
+        Assert.Equal(team, details.GetProperty("owner").GetProperty("name").GetString());
         Assert.Equal(JsonValueKind.Null, details.GetProperty("description").ValueKind);
     }
 
@@ -97,7 +98,7 @@ public class VirtualMachineEndpointTests(CmdbApiFactory factory) : IClassFixture
     {
         var api = Api;
         var owner = $"José Müller {Guid.NewGuid():N}";
-        var vm = await api.RegisterVmAsync(ApiClient.Unique("hr"), await api.CreateZoneAsync(), await api.CreateOsAsync(), owner: owner);
+        var vm = await api.RegisterVmAsync(ApiClient.Unique("hr"), await api.CreateZoneAsync(), await api.CreateOsAsync(), ownerId: await api.CreateTeamAsync(owner));
 
         var result = await api.GetAsync($"/api/virtual-machines?q=müller%20{owner[^32..].ToUpperInvariant()}");
 

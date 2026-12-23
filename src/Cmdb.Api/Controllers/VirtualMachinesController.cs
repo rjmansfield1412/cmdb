@@ -17,6 +17,7 @@ public sealed class VirtualMachinesController(
     /// <param name="q">Free text, including the names and URLs of applications. Every word must match; misspellings are tolerated.</param>
     /// <param name="zone">Zone ids; repeat for "any of".</param>
     /// <param name="environment">Environments; repeat for "any of".</param>
+    /// <param name="owner">Ids of owning teams; repeat for "any of".</param>
     /// <param name="os">OS catalogue entry ids; repeat for "any of".</param>
     /// <param name="product">Product ids installed at any version; repeat for "any of".</param>
     /// <param name="productType">Product types installed; repeat for "any of".</param>
@@ -31,6 +32,7 @@ public sealed class VirtualMachinesController(
         [FromQuery] string? q,
         [FromQuery] Guid[]? zone,
         [FromQuery] DeploymentEnvironment[]? environment,
+        [FromQuery] Guid[]? owner,
         [FromQuery] Guid[]? os,
         [FromQuery] Guid[]? product,
         [FromQuery] ProductType[]? productType,
@@ -40,12 +42,12 @@ public sealed class VirtualMachinesController(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = VirtualMachineSearchService.DefaultPageSize,
         CancellationToken cancellationToken = default) =>
-        search.SearchAsync(new VirtualMachineSearchQuery(q, zone, environment, os, product, productType, versionsOf, sort, descending, page, pageSize), cancellationToken);
+        search.SearchAsync(new VirtualMachineSearchQuery(q, zone, environment, owner, os, product, productType, versionsOf, sort, descending, page, pageSize), cancellationToken);
 
     [HttpGet("{id:guid}")]
     public Task<VirtualMachineDto> Get(Guid id, CancellationToken cancellationToken) => virtualMachines.GetAsync(id, cancellationToken);
 
-    /// <summary>The VM's own changes and its installed software's changes, newest first.</summary>
+    /// <summary>The VM's own changes and its installed software's changes, newest first. Still answers after the VM is deleted.</summary>
     [HttpGet("{id:guid}/history")]
     public Task<AuditLogPage> History(Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = AuditLogService.DefaultPageSize, CancellationToken cancellationToken = default) =>
         auditLog.GetVmHistoryAsync(id, page, pageSize, cancellationToken);

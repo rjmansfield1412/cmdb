@@ -8,7 +8,7 @@ public class CatalogRulesServiceTests
 {
     private readonly FakeRepositories _db = new();
 
-    private CatalogRulesService Rules => new(_db, _db);
+    private CatalogRulesService Rules => new(_db, _db, _db);
 
     [Fact]
     public async Task Duplicate_os_entry_is_a_conflict_ignoring_case()
@@ -19,6 +19,17 @@ public class CatalogRulesServiceTests
         await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureOsEntryIsUniqueAsync(Windows2022() with { Name = "WINDOWS SERVER 2022" }, null));
         await Rules.EnsureOsEntryIsUniqueAsync(Windows2022(), os.Id);
         await Rules.EnsureOsEntryIsUniqueAsync(Windows2022("Standard"), null);
+    }
+
+    [Fact]
+    public async Task Duplicate_team_is_a_conflict_ignoring_case()
+    {
+        var team = Team.Create(TeamName.Create("Payments"), null);
+        _db.Teams.Add(team);
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => Rules.EnsureTeamNameIsAvailableAsync(TeamName.Create("PAYMENTS"), null));
+        await Rules.EnsureTeamNameIsAvailableAsync(TeamName.Create("PAYMENTS"), team.Id);
+        await Rules.EnsureTeamNameIsAvailableAsync(TeamName.Create("Payments team"), null);
     }
 
     [Fact]

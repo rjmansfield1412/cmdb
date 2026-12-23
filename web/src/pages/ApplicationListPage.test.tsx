@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { fakeApi, problem } from '../test/fakeApi'
 import { currentLocation, renderApp } from '../test/renderApp'
-import { application, applicationResult, applicationSummary, referenceRoutes, zoneEast, zoneWest } from '../test/sampleData'
+import { application, applicationResult, applicationSummary, referenceRoutes, tenantTeam, zoneEast, zoneWest } from '../test/sampleData'
 
 const lastSearch = (api: ReturnType<typeof fakeApi>) => api.callsTo('GET /api/applications').at(-1)!.query
 const rows = () => within(screen.getByRole('table', { name: 'Applications' })).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))
@@ -43,17 +43,19 @@ describe('Applications list', () => {
     expect(currentLocation()).toBe('/applications?q=biling')
   })
 
-  it('filters by zone, environment and review, then clears', async () => {
+  it('filters by zone, owner, environment and review, then clears', async () => {
     const api = fakeApi({ ...referenceRoutes, 'GET /api/applications': applicationResult([applicationSummary()]) })
     const { user } = renderApp('/applications')
     await screen.findByRole('link', { name: 'DTA' })
 
     await user.selectOptions(screen.getByLabelText('Zone'), 'US-East')
     await user.selectOptions(screen.getByLabelText('Environment'), 'Test')
+    await user.selectOptions(screen.getByLabelText('Owner'), 'Tenant team')
     await user.selectOptions(screen.getByLabelText('Review'), 'Needs review')
 
     await waitFor(() => expect(lastSearch(api).get('needsReview')).toBe('true'))
-    expect([lastSearch(api).get('zone'), lastSearch(api).get('environment')]).toEqual([zoneEast.id, 'Test'])
+    expect([lastSearch(api).get('zone'), lastSearch(api).get('environment'), lastSearch(api).get('owner')]).toEqual([zoneEast.id, 'Test', tenantTeam.id])
+    expect(currentLocation()).toContain(`owner=${tenantTeam.id}`)
 
     await user.selectOptions(screen.getByLabelText('Review'), 'No review needed')
     await waitFor(() => expect(lastSearch(api).get('needsReview')).toBe('false'))

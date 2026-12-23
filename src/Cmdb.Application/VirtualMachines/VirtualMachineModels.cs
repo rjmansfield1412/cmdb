@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using Cmdb.Application.Catalog;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 
@@ -23,17 +25,19 @@ public sealed record VirtualMachineDto(
     ZoneReferenceDto Zone,
     DeploymentEnvironment Environment,
     VmOperatingSystemDto OperatingSystem,
-    string? Owner,
+    TeamReferenceDto? Owner,
     string? Description,
     IReadOnlyList<InstalledSoftwareDto> Software);
 
+/// <summary>A new VM. Unknown properties are refused, so an owner sent as text is an error rather than silently dropped.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RegisterVmInput(
     string? Name,
     Guid ZoneId,
     DeploymentEnvironment Environment,
     Guid OperatingSystemId,
     string? OperatingSystemBuild,
-    string? Owner,
+    Guid? OwnerId,
     string? Description);
 
 public sealed record RenameVmInput(string? Name);
@@ -42,7 +46,9 @@ public sealed record ChangeEnvironmentInput(DeploymentEnvironment Environment);
 
 public sealed record ChangeOperatingSystemInput(Guid OperatingSystemId, string? Build);
 
-public sealed record UpdateVmDetailsInput(string? Owner, string? Description);
+/// <summary>The owning team (null for none) and the description. The owner must be sent, so a misspelt property can't clear it.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UpdateVmDetailsInput([property: JsonRequired] Guid? OwnerId, string? Description);
 
 public sealed record InstallSoftwareInput(Guid ProductId, string? Version, string? InstallPath);
 

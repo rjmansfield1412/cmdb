@@ -45,7 +45,7 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
 
                     b.Property<string>("Summary")
                         .IsRequired()
-                        .HasMaxLength(500)
+                        .HasMaxLength(700)
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("UserId")
@@ -148,6 +148,33 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .IsUnique();
 
                     b.ToTable("ProductCatalog", (string)null);
+                });
+
+            modelBuilder.Entity("Cmdb.Domain.Catalog.Team", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("Teams", (string)null);
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Identity.User", b =>
@@ -286,8 +313,7 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Owner")
-                        .HasMaxLength(200)
+                    b.Property<Guid?>("OwnerId")
                         .HasColumnType("TEXT");
 
                     b.Property<long>("Version")
@@ -295,6 +321,8 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
 
                     b.HasIndex("AvailabilityZoneId", "NormalizedName")
                         .IsUnique();
@@ -477,8 +505,7 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                     b.Property<Guid>("OperatingSystemId")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Owner")
-                        .HasMaxLength(200)
+                    b.Property<Guid?>("OwnerId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -489,6 +516,8 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .IsUnique();
 
                     b.HasIndex("OperatingSystemId");
+
+                    b.HasIndex("OwnerId");
 
                     b.ToTable("VirtualMachines", (string)null);
                 });
@@ -538,6 +567,11 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .HasForeignKey("AvailabilityZoneId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Cmdb.Domain.Catalog.Team", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.Endpoint", b =>
@@ -606,6 +640,11 @@ namespace Cmdb.Infrastructure.Persistence.Sqlite.Migrations
                         .HasForeignKey("OperatingSystemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Cmdb.Domain.Catalog.Team", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Cmdb.Domain.Inventory.ApplicationComponent", b =>

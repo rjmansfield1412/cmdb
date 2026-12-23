@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { getAuditLog, type AuditSearch } from '../api/audit'
 import { auditItemTypeLabels, auditItemTypes, listedAuditActions, type AuditEntry } from '../api/types'
-import { auditKey, useOperatingSystems, useProducts, useUsers, useZones } from '../app/queries'
+import { auditKey, useOperatingSystems, useProducts, useTeams, useUsers, useZones } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { DataState } from '../components/DataState'
 import { PageHeader } from '../components/PageHeader'
@@ -43,17 +43,19 @@ function writeSearch(search: AuditSearch): URLSearchParams {
   return params
 }
 
-/** Links an entry to its item: VMs, their software and applications to their page (which says when it's gone), catalogue entries to their list while they exist. */
+/** Links an entry to its item: VMs, their software and applications to their page (which shows the history of a deleted one), catalogue entries to their list while they exist. */
 function ItemLink({ entry }: { entry: AuditEntry }) {
   const zones = useZones()
   const operatingSystems = useOperatingSystems()
   const products = useProducts()
+  const teams = useTeams()
   const to = (() => {
     if (entry.virtualMachineId) return `/virtual-machines/${entry.virtualMachineId}`
     if (entry.itemType === 'Application') return `/applications/${entry.itemId}`
     if (entry.itemType === 'AvailabilityZone' && zones.data?.some((z) => z.id === entry.itemId)) return '/zones'
     if (entry.itemType === 'OsCatalogEntry' && operatingSystems.data?.some((o) => o.id === entry.itemId)) return '/operating-systems'
     if (entry.itemType === 'ProductCatalogEntry' && products.data?.some((p) => p.id === entry.itemId)) return '/products'
+    if (entry.itemType === 'Team' && teams.data?.some((t) => t.id === entry.itemId)) return '/teams'
     return undefined
   })()
   if (!to) return <>{entry.itemName}</>

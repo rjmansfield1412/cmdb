@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { fakeApi, problem } from '../test/fakeApi'
 import { currentLocation, renderApp } from '../test/renderApp'
-import { referenceRoutes, rhel, vm, zoneWest } from '../test/sampleData'
+import { platformTeam, referenceRoutes, rhel, vm, zoneWest } from '../test/sampleData'
 
 describe('New VM', () => {
   it('registers a VM and opens its page', async () => {
@@ -20,7 +20,8 @@ describe('New VM', () => {
     await user.selectOptions(screen.getByLabelText(/environment/i), 'Test')
     await user.selectOptions(screen.getByLabelText(/operating system/i), rhel.displayName)
     await user.type(screen.getByLabelText(/build/i), '5.14.0')
-    await user.type(screen.getByLabelText(/owner/i), 'Web team')
+    await user.type(screen.getByLabelText(/owner/i), 'platf')
+    await user.click(await screen.findByRole('option', { name: 'Platform team' }))
     await user.click(screen.getByRole('button', { name: 'Register VM' }))
 
     await waitFor(() => expect(currentLocation()).toBe(`/virtual-machines/${created.id}`))
@@ -30,7 +31,7 @@ describe('New VM', () => {
       environment: 'Test',
       operatingSystemId: rhel.id,
       operatingSystemBuild: '5.14.0',
-      owner: 'Web team',
+      ownerId: platformTeam.id,
       description: null,
     })
     expect(sessionStorage.length).toBe(0)

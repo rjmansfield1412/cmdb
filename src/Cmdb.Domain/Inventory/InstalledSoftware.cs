@@ -22,7 +22,7 @@ public sealed class InstalledSoftware : Entity<InstalledSoftwareId>
 
     public ProductCatalogEntryId ProductId { get; private set; }
 
-    public ComponentVersion Version { get; private set; } = null!;
+    public SoftwareVersion Version { get; private set; } = null!;
 
     public string? InstallPath { get; private set; }
 

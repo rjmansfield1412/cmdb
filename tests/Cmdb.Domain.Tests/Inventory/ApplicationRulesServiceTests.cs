@@ -68,8 +68,8 @@ public class ApplicationRulesServiceTests
         _repositories.Products.AddRange([redis, iis]);
         var vm = TestData.NewVm("eu-1", _eu.Id);
         _repositories.Vms.Add(vm);
-        var redisInstall = vm.InstallSoftware(new SoftwareInstallation(redis.Id, ComponentVersion.Create("7"), null));
-        var iisInstall = vm.InstallSoftware(new SoftwareInstallation(iis.Id, ComponentVersion.Create("10"), null));
+        var redisInstall = vm.InstallSoftware(new SoftwareInstallation(redis.Id, SoftwareVersion.Create("7"), null));
+        var iisInstall = vm.InstallSoftware(new SoftwareInstallation(iis.Id, SoftwareVersion.Create("10"), null));
         var app = App("DTA", _eu);
         var cache = app.AddComponent("Cache", ComponentType.Cache, redis.Id);
         var any = app.AddComponent("Any", ComponentType.Other, null);

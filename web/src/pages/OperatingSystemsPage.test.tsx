@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { OsEntry } from '../api/types'
-import { fakeApi, problem } from '../test/fakeApi'
+import { fakeApi, problem, type FakeAnswer } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 
 const rhel: OsEntry = {
@@ -59,7 +59,7 @@ describe('Operating systems page', () => {
   })
 
   it('edits an OS release', async () => {
-    const api = fakeApi({ 'GET /api/catalog/operating-systems': [rhel], 'PUT /api/catalog/operating-systems/:id': rhel })
+    const api = fakeApi({ 'GET /api/catalog/operating-systems': [rhel], 'PUT /api/catalog/operating-systems/:id': rhel, 'GET /api/catalog/operating-systems/:id/usage': { virtualMachines: 0, applications: 0 } })
     const { user } = renderApp('/operating-systems')
 
     await user.click(await screen.findByRole('button', { name: `Edit ${rhel.displayName}` }))
@@ -94,5 +94,56 @@ describe('Operating systems errors', () => {
     fakeApi({ 'GET /api/catalog/operating-systems': problem(500, 'Database is down') })
     renderApp('/operating-systems')
     expect(await screen.findByRole('alert')).toHaveTextContent('Database is down')
+  })
+})
+
+describe('Editing an OS release that is in use', () => {
+  const edit = async (usage: FakeAnswer) => {
+    const api = fakeApi({ 'GET /api/catalog/operating-systems': [rhel], 'GET /api/catalog/operating-systems/:id/usage': usage, 'PUT /api/catalog/operating-systems/:id': rhel })
+    const { user } = renderApp('/operating-systems')
+    await user.click(await screen.findByRole('button', { name: `Edit ${rhel.displayName}` }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit operating system' })
+    const save = () => user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    const saves = () => api.callsTo('PUT /api/catalog/operating-systems/:id')
+    return { user, dialog, save, saves }
+  }
+
+  it('says what uses it and asks for a yes before its version changes', async () => {
+    const { user, dialog, save, saves } = await edit({ virtualMachines: 3, applications: 1 })
+    expect(await within(dialog).findByText(/3 virtual machines and 1 application use it/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+
+    await user.type(within(dialog).getByLabelText(/minor version/i), '5')
+    await save()
+    expect(await within(dialog).findByText('Tick this to go ahead.')).toBeInTheDocument()
+    expect(saves()).toHaveLength(0)
+
+    await user.click(within(dialog).getByRole('checkbox', { name: /yes, change it for all of them/i }))
+    await save()
+    await waitFor(() => expect(saves()).toHaveLength(1))
+  })
+
+  it('does not ask when only the end-of-life date changes', async () => {
+    const { user, dialog, save, saves } = await edit({ virtualMachines: 3, applications: 0 })
+    await within(dialog).findByText(/3 virtual machines use it/)
+    await user.clear(within(dialog).getByLabelText(/end of life/i))
+    await save()
+    await waitFor(() => expect(saves()).toHaveLength(1))
+  })
+
+  it('does not ask when nothing uses it', async () => {
+    const { user, dialog, save, saves } = await edit({ virtualMachines: 0, applications: 0 })
+    expect(await within(dialog).findByText('Nothing uses it yet.')).toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText(/minor version/i), '5')
+    await save()
+    await waitFor(() => expect(saves()).toHaveLength(1))
+  })
+
+  it('says when the count cannot be loaded, and still saves', async () => {
+    const { user, dialog, save, saves } = await edit(problem(500, 'Database is down'))
+    expect(await within(dialog).findByText(/could not check what uses it/i)).toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText(/minor version/i), '5')
+    await save()
+    await waitFor(() => expect(saves()).toHaveLength(1))
   })
 })

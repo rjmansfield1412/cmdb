@@ -11,14 +11,16 @@ namespace Cmdb.Application.Applications;
 /// and gets an audit entry. Use cases call this before they save, so it all happens in the same save as the change.
 /// </summary>
 public sealed class AffectedApplications(
-    IApplicationRepository applications, ICurrentUser currentUser, IUserRepository users, TimeProvider clock, AuditRecorder audit)
+    IApplicationRepository applications, IVirtualMachineRepository virtualMachines, ICurrentUser currentUser, IUserRepository users, TimeProvider clock, AuditRecorder audit)
 {
     public async Task VirtualMachineDeletedAsync(VirtualMachine vm, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(vm);
+        var placed = await applications.ListPlacedOnAsync(vm.Id, cancellationToken).ConfigureAwait(false);
+        var others = await virtualMachines.ListOthersInAsync(vm.Environment, vm.Id, placed, cancellationToken).ConfigureAwait(false);
         await ApplyAsync(
-            await applications.ListPlacedOnAsync(vm.Id, cancellationToken).ConfigureAwait(false),
-            (application, change) => application.LoseVirtualMachine(vm.Id, vm.Name, change),
+            placed,
+            (application, change) => application.LoseVirtualMachine(vm.Id, vm.Name, vm.Environment, others, change),
             $"{vm.Name} was deleted",
             cancellationToken).ConfigureAwait(false);
     }
@@ -34,9 +36,11 @@ public sealed class AffectedApplications(
             return;
         }
 
+        var placed = await applications.ListPlacedOnAsync(vm.Id, cancellationToken).ConfigureAwait(false);
+        var others = await virtualMachines.ListOthersInAsync(from, vm.Id, placed, cancellationToken).ConfigureAwait(false);
         await ApplyAsync(
-            await applications.ListPlacedOnAsync(vm.Id, cancellationToken).ConfigureAwait(false),
-            (application, change) => application.NoteEnvironmentChange(vm.Id, vm.Name, from, vm.Environment, change),
+            placed,
+            (application, change) => application.NoteEnvironmentChange(vm.Id, vm.Name, from, vm.Environment, others, change),
             $"{vm.Name} changed environment",
             cancellationToken).ConfigureAwait(false);
     }

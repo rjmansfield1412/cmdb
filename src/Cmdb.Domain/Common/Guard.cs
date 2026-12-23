@@ -34,6 +34,11 @@ internal static class Guard
         where TId : struct =>
         EqualityComparer<TId>.Default.Equals(id, default) ? throw new DomainException($"{what} is required.") : id;
 
+    /// <summary>Allows a reference to be absent (null), but not to be the default id, which is a mistake.</summary>
+    public static TId? OptionalReference<TId>(TId? id, string what)
+        where TId : struct =>
+        id is { } value ? Reference(value, what) : null;
+
     /// <summary>Builds a case-insensitive key from several parts, for uniqueness checks.</summary>
     public static string Key(params string?[] parts) =>
         string.Join('\u001f', parts.Select(p => (p ?? string.Empty).ToUpperInvariant()));

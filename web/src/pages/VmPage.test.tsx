@@ -1,9 +1,12 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { AppRoutes } from '../app/AppRoutes'
+import { Providers } from '../app/Providers'
 import type { AuditEntry, VirtualMachine, VmImpact } from '../api/types'
 import { fakeApi, problem, type FakeRequest } from '../test/fakeApi'
 import { currentLocation, dialogGone, renderApp } from '../test/renderApp'
-import { noImpact, referenceRoutes, rhel, vm } from '../test/sampleData'
+import { noImpact, platformTeam, referenceRoutes, rhel, tenantTeam, vm } from '../test/sampleData'
 
 const machine = vm()
 const page = `/virtual-machines/${machine.id}`
@@ -23,7 +26,7 @@ function vmRoutes(extra: Record<string, unknown> = {}) {
     'PUT /api/virtual-machines/:id/name': change((b) => ({ name: String(b.name) })),
     'PUT /api/virtual-machines/:id/environment': change((b) => ({ environment: b.environment as VirtualMachine['environment'] })),
     'PUT /api/virtual-machines/:id/operating-system': change((b) => ({ operatingSystem: { ...current.operatingSystem, build: b.build as string | null } })),
-    'PUT /api/virtual-machines/:id/details': change((b) => ({ owner: b.owner as string | null, description: b.description as string | null })),
+    'PUT /api/virtual-machines/:id/details': change((b) => ({ owner: [platformTeam, tenantTeam].find((t) => t.id === b.ownerId) ?? null, description: b.description as string | null })),
     ...extra,
   }
 }
@@ -69,15 +72,17 @@ describe('VM page', () => {
 
     await user.click(within(section('Owner and description')).getByRole('button', { name: 'Edit owner and description' }))
     const owner = within(section('Owner and description')).getByLabelText(/owner/i)
+    expect(owner).toHaveValue('Platform team')
     await user.clear(owner)
-    await user.type(owner, 'Cache team')
+    await user.type(owner, 'tenant')
+    await user.click(await screen.findByRole('option', { name: 'Tenant team' }))
     await user.click(within(section('Owner and description')).getByRole('button', { name: 'Save' }))
-    expect(await within(section('Owner and description')).findByText('Cache team')).toBeInTheDocument()
+    expect(await within(section('Owner and description')).findByText('Tenant team')).toBeInTheDocument()
 
     expect(api.callsTo('PUT /api/virtual-machines/:id/name')[0].body).toEqual({ name: 'cache-02' })
     expect(api.callsTo('PUT /api/virtual-machines/:id/environment')[0].body).toEqual({ environment: 'Staging' })
     expect(api.callsTo('PUT /api/virtual-machines/:id/operating-system')[0].body).toEqual({ operatingSystemId: rhel.id, build: null })
-    expect(api.callsTo('PUT /api/virtual-machines/:id/details')[0].body).toEqual({ owner: 'Cache team', description: 'Session cache' })
+    expect(api.callsTo('PUT /api/virtual-machines/:id/details')[0].body).toEqual({ ownerId: tenantTeam.id, description: 'Session cache' })
   })
 
   it('shows a rejected change inside its section and keeps the form open', async () => {
@@ -159,12 +164,61 @@ describe('VM page', () => {
     await waitFor(() => expect(currentLocation()).toBe('/virtual-machines?q=cache&sort=Owner'))
   })
 
-  it('says when the VM no longer exists', async () => {
+  it('says who deleted a VM and when, and still shows its history', async () => {
+    const entry = (summary: string, action: AuditEntry['action'], itemType: AuditEntry['itemType'] = 'VirtualMachine'): AuditEntry => ({
+      id: summary, at: '2026-12-21T10:00:00Z', userId: 'u', userDisplayName: 'Ann', action, itemType, itemId: machine.id, itemName: 'cache-01', virtualMachineId: machine.id, summary,
+    })
+    fakeApi({
+      ...referenceRoutes,
+      'GET /api/virtual-machines/:id': problem(404, 'Not found'),
+      'GET /api/virtual-machines/:id/history': {
+        items: [entry('Deleted', 'Deleted'), entry('Uninstalled Redis 7.2.4', 'Deleted', 'InstalledSoftware'), entry('Registered', 'Created')],
+        totalCount: 3, page: 1, pageSize: 50,
+      },
+    })
+    renderApp(page)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'cache-01' })).toBeInTheDocument()
+    expect(screen.getByText('This virtual machine was deleted')).toBeInTheDocument()
+    expect(screen.getByText(/^Ann deleted it on 21 Dec 2026|^Ann deleted it on Dec 21, 2026/)).toBeInTheDocument()
+    expect(await within(await screen.findByRole('table', { name: 'History' })).findByRole('cell', { name: 'Registered' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete VM' })).not.toBeInTheDocument()
+  })
+
+  it('waits for a newer history before saying a VM is gone without saying who deleted it', async () => {
+    const waiting: { answer?: (value: typeof noHistory) => void } = {}
+    fakeApi({ ...referenceRoutes, 'GET /api/virtual-machines/:id': problem(404, 'Not found'), 'GET /api/virtual-machines/:id/history': () => (waiting.answer ? noHistory : new Promise<typeof noHistory>((resolve) => (waiting.answer = resolve))) })
+    const { queryClient } = renderApp('/zones')
+    queryClient.setQueryData(['vms', 'history', machine.id, 1], noHistory) // Read before the deletion.
+    cleanup()
+    render(
+      <MemoryRouter initialEntries={[page]}>
+        <Providers queryClient={queryClient}>
+          <AppRoutes />
+        </Providers>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Looking for its history…')).toBeInTheDocument()
+    expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument()
+    await waitFor(() => expect(waiting.answer).toBeDefined())
+    waiting.answer?.(noHistory)
+    expect(await screen.findByText('This virtual machine no longer exists')).toBeInTheDocument()
+  })
+
+  it('says when there never was a VM at the address', async () => {
     fakeApi({ ...referenceRoutes, 'GET /api/virtual-machines/:id': problem(404, 'Not found'), 'GET /api/virtual-machines/:id/history': problem(404, 'Not found') })
     renderApp(page)
 
-    expect(await screen.findByText(/this virtual machine no longer exists/i)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'audit log' })).toHaveAttribute('href', '/audit?itemType=VirtualMachine')
+    expect(await screen.findByText('No virtual machine found at this address')).toBeInTheDocument()
+    expect(screen.queryByText(/deleted/)).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when the history of a deleted VM cannot be loaded', async () => {
+    fakeApi({ ...referenceRoutes, 'GET /api/virtual-machines/:id': problem(404, 'Not found'), 'GET /api/virtual-machines/:id/history': problem(500, 'Database is down') })
+    renderApp(page)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Database is down')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })
 
@@ -172,8 +226,8 @@ const busy: VmImpact = {
   environment: 'Production',
   placed: [
     { id: 'app-dta', name: 'DTA', components: [
-      { id: 'c1', name: 'Front end', type: 'Web', otherPlacements: 0 },
-      { id: 'c2', name: 'Session cache', type: 'Cache', otherPlacements: 2 },
+      { id: 'c1', name: 'Front end', type: 'Web', othersInEnvironment: 0 },
+      { id: 'c2', name: 'Session cache', type: 'Cache', othersInEnvironment: 2 },
     ] },
   ],
   indirect: [{ id: 'app-billing', name: 'Billing', through: [{ id: 'app-portal', name: 'Customer Portal' }, { id: 'app-dta', name: 'DTA' }] }],
@@ -188,7 +242,7 @@ describe('Applications on a VM', () => {
     const applications = section('Applications')
     expect(await within(applications).findByText(/if this Production VM fails/i)).toBeInTheDocument()
     expect(within(applications).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
-      'DTA: Front end (its only VM), Session cache',
+      'DTA: Front end (its only VM in Production), Session cache',
       'Billing, through Customer Portal and DTA',
     ])
     expect(within(applications).getByRole('link', { name: 'DTA' })).toHaveAttribute('href', '/applications/app-dta')
@@ -211,7 +265,7 @@ describe('Applications on a VM', () => {
     await screen.findByRole('heading', { level: 1, name: 'cache-01' })
     await user.click(screen.getByRole('button', { name: 'Delete VM' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete cache-01?' })
-    expect(await within(dialog).findByText('DTA: Front end (its only VM), Session cache')).toBeInTheDocument()
+    expect(await within(dialog).findByText('DTA: Front end (its only VM in Production), Session cache')).toBeInTheDocument()
     expect(within(dialog).getByText('Billing, through Customer Portal and DTA')).toBeInTheDocument()
 
     await user.type(within(dialog).getByLabelText('Type cache-01 to confirm'), 'cache-01')

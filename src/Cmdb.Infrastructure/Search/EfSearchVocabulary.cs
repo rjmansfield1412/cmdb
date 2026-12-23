@@ -1,4 +1,5 @@
 using Cmdb.Application.Search;
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Cmdb.Infrastructure.Persistence;
 using Cmdb.Infrastructure.Persistence.Configurations;
@@ -14,12 +15,15 @@ internal sealed class EfSearchVocabulary(CmdbDbContext db) : ISearchVocabulary
         var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var vms = await db.VirtualMachines.AsNoTracking()
-            .Select(v => new { v.Name, v.Owner, v.Description, v.OperatingSystemBuild })
+            .Select(v => new { v.Name, v.Description, v.OperatingSystemBuild })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var vm in vms)
         {
-            Add(values, vm.Name.Value, vm.Owner, vm.Description, vm.OperatingSystemBuild);
+            Add(values, vm.Name.Value, vm.Description, vm.OperatingSystemBuild);
         }
+
+        // Only teams that own a VM: a word found nowhere else would match no VM.
+        await AddTeamsAsync(values, db.VirtualMachines.Select(v => v.OwnerId), cancellationToken).ConfigureAwait(false);
 
         var os = await db.OsCatalog.AsNoTracking()
             .Select(o => new { o.Vendor, o.Name, o.Edition })
@@ -71,12 +75,14 @@ internal sealed class EfSearchVocabulary(CmdbDbContext db) : ISearchVocabulary
         var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var applications = await db.Applications.AsNoTracking()
-            .Select(a => new { a.Name, a.Owner, a.Description })
+            .Select(a => new { a.Name, a.Description })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var application in applications)
         {
-            Add(values, application.Name.Value, application.Owner, application.Description);
+            Add(values, application.Name.Value, application.Description);
         }
+
+        await AddTeamsAsync(values, db.Applications.Select(a => a.OwnerId), cancellationToken).ConfigureAwait(false);
 
         var components = db.Set<ApplicationComponent>().AsNoTracking();
         foreach (var name in await components.Select(c => c.Name).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -96,6 +102,18 @@ internal sealed class EfSearchVocabulary(CmdbDbContext db) : ISearchVocabulary
 
         await AddUrlsAsync(values, db.Set<Endpoint>().AsNoTracking(), cancellationToken).ConfigureAwait(false);
         return values;
+    }
+
+    private async Task AddTeamsAsync(HashSet<string> values, IQueryable<TeamId?> owners, CancellationToken cancellationToken)
+    {
+        var names = await db.Teams.AsNoTracking()
+            .Where(t => owners.Contains(t.Id))
+            .Select(t => t.Name)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var name in names)
+        {
+            Add(values, name.Value);
+        }
     }
 
     private static async Task AddUrlsAsync(HashSet<string> values, IQueryable<Endpoint> endpoints, CancellationToken cancellationToken)

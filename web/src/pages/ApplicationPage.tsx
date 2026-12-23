@@ -1,4 +1,4 @@
-import { Button, Field, Input, makeStyles, MessageBar, MessageBarBody, MessageBarTitle, Text, Textarea, tokens } from '@fluentui/react-components'
+import { Button, Field, Input, makeStyles, Text, Textarea, tokens } from '@fluentui/react-components'
 import { ArrowLeftRegular, CopyRegular, DeleteRegular } from '@fluentui/react-icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState } from 'react'
@@ -6,17 +6,19 @@ import { useLocation, useNavigate, useParams } from 'react-router'
 import { deleteApplication, getApplicationHistory, renameApplication, updateApplicationDetails } from '../api/applications'
 import { ApiError } from '../api/client'
 import type { Application, CopiedApplication, LeftOut } from '../api/types'
-import { applicationImpactQuery, applicationQuery, applicationsKey, refreshInventory } from '../app/queries'
+import { applicationImpactQuery, applicationQuery, applicationsKey, refreshInventory, teamsKey, useTeams } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
-import { AppLink } from '../components/AppLink'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataState } from '../components/DataState'
+import { DeletedItem } from '../components/DeletedItem'
 import { EditableSection } from '../components/EditableSection'
 import { HistorySection } from '../components/HistorySection'
 import { AffectedList, ImpactWarning } from '../components/Impact'
 import { PageHeader } from '../components/PageHeader'
 import { Section } from '../components/Section'
+import { TeamPicker } from '../components/TeamPicker'
 import { afterDialogsClose } from '../lib/afterDialogsClose'
+import { ownerIdOf, pickedOwner } from '../lib/owner'
 import { orNull } from '../lib/words'
 import { ComponentsSection } from './application/ComponentsSection'
 import { CopyDialog, LeftOutNote } from './application/CopyDialog'
@@ -35,6 +37,8 @@ type CopiedState = { leftOut?: LeftOut } | null
 
 function Details({ application, onSaved }: { application: Application; onSaved: (application: Application) => Promise<void> }) {
   const styles = useStyles()
+  const teams = useTeams()
+  const queryClient = useQueryClient()
   const save = async (request: Promise<Application>) => onSaved(await request)
   return (
     <div className={styles.grid}>
@@ -56,22 +60,27 @@ function Details({ application, onSaved }: { application: Application; onSaved: 
         title="Owner and description"
         view={
           <div className={styles.stack}>
-            <Text>{application.owner ?? <span className={styles.muted}>No owner</span>}</Text>
+            <Text>{application.owner?.name ?? <span className={styles.muted}>No owner</span>}</Text>
             {application.description && <Text className={styles.pre}>{application.description}</Text>}
           </div>
         }
-        start={() => ({ owner: application.owner ?? '', description: application.description ?? '' })}
-        form={(value, setValue) => (
+        start={() => ({ owner: pickedOwner(application.owner), description: application.description ?? '' })}
+        form={(value, setValue, checked) => (
           <>
-            <Field label="Owner">
-              <Input value={value.owner} onChange={(_, d) => setValue({ ...value, owner: d.value })} />
-            </Field>
+            <TeamPicker value={value.owner} checked={checked} onChange={(owner) => setValue({ ...value, owner })} />
             <Field label="Description">
               <Textarea value={value.description} onChange={(_, d) => setValue({ ...value, description: d.value })} />
             </Field>
           </>
         )}
-        save={(value) => save(updateApplicationDetails(application.id, orNull(value.owner), orNull(value.description)))}
+        valid={(value) => ownerIdOf(value.owner, teams.data) !== undefined}
+        save={(value) =>
+          save(updateApplicationDetails(application.id, ownerIdOf(value.owner, teams.data) ?? null, orNull(value.description))).catch((error: unknown) => {
+            // The team may have been deleted since it was chosen.
+            void queryClient.invalidateQueries({ queryKey: teamsKey })
+            throw error
+          })
+        }
       />
     </div>
   )
@@ -132,17 +141,10 @@ function OneApplication({ id }: { id: string }) {
   if (query.error instanceof ApiError && query.error.isNotFound) {
     return (
       <section>
-        <PageHeader title="Application" />
-        <MessageBar intent="warning">
-          <MessageBarBody>
-            <MessageBarTitle>This application no longer exists</MessageBarTitle>
-            It may have been deleted. The{' '}
-            <AppLink inline to="/audit?itemType=Application">
-              audit log
-            </AppLink>{' '}
-            still shows its changes.
-          </MessageBarBody>
-        </MessageBar>
+        <Button appearance="subtle" icon={<ArrowLeftRegular />} onClick={back}>
+          Back
+        </Button>
+        <DeletedItem noun="application" itemType="Application" queryKey={[...applicationsKey, 'history', id]} load={(page, signal) => getApplicationHistory(id, page, signal)} />
       </section>
     )
   }

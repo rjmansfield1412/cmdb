@@ -23,6 +23,7 @@ internal static class ApplicationServices
         services.AddScoped<ZoneService>();
         services.AddScoped<OsCatalogService>();
         services.AddScoped<ProductCatalogService>();
+        services.AddScoped<TeamCatalogService>();
         services.AddScoped<VirtualMachineService>();
         services.AddScoped<VirtualMachineSearchService>();
         services.AddScoped<ApplicationReader>();
