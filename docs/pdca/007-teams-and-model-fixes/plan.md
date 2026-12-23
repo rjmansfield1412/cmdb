@@ -9,7 +9,6 @@ Source: the domain model review with Rob on 2026-12-23.
 ## Lessons applied
 
 - **Value objects with custom equality** (001): `TeamName` gets a strict comparer and a "change only the case and reload" test.
-- **Case-insensitive matching needs a Unicode-aware upper()** (002): the migration groups existing owners with the registered .NET function, not SQLite's own `upper()`.
 - **Sort keys must match across views** (002): the Teams page and the Owner columns sort the same way.
 - **A field copied from others needs room for all of them** (003): an audit summary holding an old and a new OS name needs more than today's 500 characters.
 - **API-fed controls need loading, empty and error states** (004), and **"set or clear" inputs are sent explicitly** (005): clearing an owner sends `null`.
@@ -23,8 +22,8 @@ Decided by Rob on 2026-12-23:
 
 Made by this plan (please check these):
 
-1. **An owner stays optional.** A VM or application can have no owner, as now. Rob has been asked whether every one must have an owner; if so, this changes, and items without one need a team at migration.
-2. **Existing owner text becomes teams automatically.** Each different owner, ignoring case, becomes a team, and its items point to it. "Payments" and "Payments team" become two teams, to be tidied up by hand.
+1. **An owner stays optional.** A VM or application can have no owner, as now. Rob has been asked whether every one must have an owner; if so, this changes, and test databases are recreated.
+2. **Existing owner text is dropped, not converted.** Rob confirmed on 2026-12-23 that there will be no real data until single sign-on works. After the upgrade, test VMs and applications have no owner until someone picks a team; everything else about them is kept.
 3. **A team in use can't be deleted**, like a zone. Renaming one shows everywhere at once.
 4. **Teams have only a name and a description.** Who belongs to a team is left to step 5.
 5. **A missing team can be added from the owner picker**, without leaving the form. The picker searches as you type and shows close matches first, to avoid duplicates such as "Payments" and "Payments team". When no team has exactly that name, it offers "Add team "Payments"", which creates the team and selects it. If the form's own save then fails, the new team stays selected, so trying again doesn't create it twice.
@@ -83,7 +82,7 @@ Made by this plan (please check these):
 2. A team that owns a VM or application can't be deleted, and the message says what it owns.
 3. A VM or application can be given a team, changed to another, or left without one. A team that doesn't exist is a 400, and so is owner text.
 4. Renaming a team shows on every VM and application it owns.
-5. After the migration, every item that had an owner points to a team of that name. Owners differing only by case, accented letters included, share a team.
+5. A database from the previous version upgrades without errors. Its VMs and applications are kept, without an owner.
 6. Both lists filter and sort by owner, and free-text search with typo tolerance still finds owners.
 7. Copying an application keeps its owner.
 8. Editing an entry in use says how many VMs and applications use it, and asks for a yes when the name, edition or version changes. If the count can't load, it says so and the edit is still allowed.
@@ -102,7 +101,7 @@ Written before each layer's code. Numbers are acceptance criteria.
 
 - **Domain:** `TeamTests` and `TeamNameTests` (1); `CatalogRulesServiceTests` (1); `InventoryRulesServiceTests` (2, 3); `VirtualMachineTests` and `BusinessApplicationTests` (3, 10, 11).
 - **Application:** use-case tests for owners, copying, usage counts, audit summaries and review reasons (3, 7, 8, 9, 10, 11, 13).
-- **Infrastructure:** team persistence with a case-only rename (1); foreign keys tested one at a time (2); search, filter and sort (4, 6); a migration test starting from the previous schema, with `José` and `JOSÉ` as owners (5).
+- **Infrastructure:** team persistence with a case-only rename (1); foreign keys tested one at a time (2); search, filter and sort (4, 6); a migration test starting from the previous schema, with a VM and an application that have owner text (5).
 - **API:** `TeamEndpointTests` (1, 2, 13); VM and application endpoint tests (3, 4, 12).
 - **Web:** `TeamsPage.test.tsx` (1, 2, 14); `TeamPicker.test.tsx` (14, 15); VM and application pages, lists and forms (3, 6, 12); `OperatingSystemsPage` and `ProductsPage` (8); `AuditLogPage` (13).
 - **By hand, during Check:** a browser walk-through with screenshots.
@@ -127,7 +126,7 @@ Written before each layer's code. Numbers are acceptance criteria.
 ## Risks and open questions
 
 - **Size.** Teams touch every layer. If the pull request gets too big, B to E can go first in their own.
-- **The migration can't be undone cleanly.** Going back would turn teams into text again and lose descriptions.
+- **The upgrade deletes owner text.** That is safe only while there is no real data, so this must merge before real data is entered.
 
 ## Status
 
