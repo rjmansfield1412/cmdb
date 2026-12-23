@@ -18,24 +18,25 @@ Source: the domain model review with Rob on 2026-12-23.
 
 Decided by Rob on 2026-12-23:
 
-- An owner is **a team from a managed list**.
+- An owner is **a team from the team catalogue**. Owner is never free text: if the team doesn't exist, it must be created first.
 - Editing a catalogue entry that is in use is **allowed after a warning**.
 
 Made by this plan (please check these):
 
-1. **An owner stays optional.** A VM or application can have no owner, as now.
+1. **An owner stays optional.** A VM or application can have no owner, as now. Rob has been asked whether every one must have an owner; if so, this changes, and items without one need a team at migration.
 2. **Existing owner text becomes teams automatically.** Each different owner, ignoring case, becomes a team, and its items point to it. "Payments" and "Payments team" become two teams, to be tidied up by hand.
 3. **A team in use can't be deleted**, like a zone. Renaming one shows everywhere at once.
 4. **Teams have only a name and a description.** Who belongs to a team is left to step 5.
-5. **Until step 5 adds roles, anyone signed in can manage teams**, as with zones.
+5. **A missing team can be added from the owner picker**, without leaving the form. The picker searches as you type and shows close matches first, to avoid duplicates such as "Payments" and "Payments team". When no team has exactly that name, it offers "Add team "Payments"", which creates the team and selects it. If the form's own save then fails, the new team stays selected, so trying again doesn't create it twice.
+6. **Until step 5 adds roles, anyone signed in can manage teams**, as with zones.
 
 ## Domain impact
 
-### A. Teams (Inventory)
+### A. The team catalogue (Catalog)
 
-- **`Team`**: a new aggregate root in Inventory, beside `AvailabilityZone`. `TeamName` is a value object of 1 to 200 characters (today's owner limit), unique ignoring case. Optional description.
+- **`Team`**: a new aggregate root in Catalog, beside OS entries and products, because it is reference data that VMs and applications refer to by id. `TeamName` is a value object of 1 to 200 characters (today's owner limit), unique ignoring case. Optional description.
 - `VirtualMachine` and `BusinessApplication`: `Owner` (text) becomes `OwnerId` (`TeamId?`).
-- `InventoryRulesService`: team names are unique, a chosen owner must exist, and a team that owns anything can't be deleted.
+- `CatalogRulesService` keeps team names unique. `InventoryRulesService` checks that a chosen owner exists, and refuses to delete a team that owns anything.
 - Copying an application to another zone keeps its owner.
 
 ### B. Editing catalogue entries that are in use (Catalog)
@@ -63,14 +64,14 @@ Made by this plan (please check these):
 
 | Term | Meaning |
 | --- | --- |
-| Team | A group of people who own VMs and applications. Inventory aggregate root with a unique, case-insensitive name. |
+| Team | A group of people who own VMs and applications. Catalog aggregate root with a unique, case-insensitive name. |
 | Owner | The team responsible for a VM or application. Optional. |
 
 "In use" gains teams, "Review reason" and "VM history" are updated to match C and D.
 
 ## API impact
 
-- `teams`: list, get, create, update (PUT), delete.
+- `catalog/teams`: list, get, create, update (PUT), delete.
 - VMs and applications: `owner` is read as `{ id, name }` or null, and written as `ownerId`. **This breaks callers that send `owner` as text**; the only known caller is our own web UI.
 - VM and application search gain an `owner=` filter. Free-text search still finds owner names.
 - `catalog/operating-systems/{id}/usage` and `catalog/products/{id}/usage`: how many VMs and applications use the entry.
@@ -80,7 +81,7 @@ Made by this plan (please check these):
 
 1. Teams can be listed, created, renamed, described and deleted. A name already taken, in any case, is a 409.
 2. A team that owns a VM or application can't be deleted, and the message says what it owns.
-3. A VM or application can be given a team, changed to another, or left without one. A team that doesn't exist is a 400.
+3. A VM or application can be given a team, changed to another, or left without one. A team that doesn't exist is a 400, and so is owner text.
 4. Renaming a team shows on every VM and application it owns.
 5. After the migration, every item that had an owner points to a team of that name. Owners differing only by case, accented letters included, share a team.
 6. Both lists filter and sort by owner, and free-text search with typo tolerance still finds owners.
@@ -92,26 +93,27 @@ Made by this plan (please check these):
 12. A deleted VM's or application's history can be read, and its address shows when it was deleted, by whom, and its history. An unknown id is still "not found".
 13. Every team change is audited, and the audit log filters by team.
 14. New screens have loading, empty and error states and work with the keyboard, in light and dark.
-15. The full check passes.
+15. Typing a team that doesn't exist offers to add it, and adding it selects it. An existing name in any case selects that team instead. Adding a team that someone else has just added explains that and offers theirs. If the form's save fails, trying again doesn't create the team twice.
+16. The full check passes.
 
 ## Test plan
 
 Written before each layer's code. Numbers are acceptance criteria.
 
-- **Domain:** `TeamTests` and `TeamNameTests` (1); `InventoryRulesServiceTests` (1, 2, 3); `VirtualMachineTests` and `BusinessApplicationTests` (3, 10, 11).
+- **Domain:** `TeamTests` and `TeamNameTests` (1); `CatalogRulesServiceTests` (1); `InventoryRulesServiceTests` (2, 3); `VirtualMachineTests` and `BusinessApplicationTests` (3, 10, 11).
 - **Application:** use-case tests for owners, copying, usage counts, audit summaries and review reasons (3, 7, 8, 9, 10, 11, 13).
 - **Infrastructure:** team persistence with a case-only rename (1); foreign keys tested one at a time (2); search, filter and sort (4, 6); a migration test starting from the previous schema, with `José` and `JOSÉ` as owners (5).
 - **API:** `TeamEndpointTests` (1, 2, 13); VM and application endpoint tests (3, 4, 12).
-- **Web:** `TeamsPage.test.tsx` (1, 2, 14); VM and application pages, lists and forms (3, 6, 12); `OperatingSystemsPage` and `ProductsPage` (8); `AuditLogPage` (13).
+- **Web:** `TeamsPage.test.tsx` (1, 2, 14); `TeamPicker.test.tsx` (14, 15); VM and application pages, lists and forms (3, 6, 12); `OperatingSystemsPage` and `ProductsPage` (8); `AuditLogPage` (13).
 - **By hand, during Check:** a browser walk-through with screenshots.
 
 ## Changes by layer
 
-- **Domain:** `Team`, `TeamName`, `TeamId`, `ITeamRepository`; `VirtualMachine`, `BusinessApplication`, `InventoryRulesService`; `SoftwareVersion`; `AuditItemType.Team`; a longer audit summary.
-- **Application:** `Teams/TeamService`; owner in the VM, application, copy and search code; usage queries; `AffectedApplications`; `AuditLogService`.
+- **Domain:** `Team`, `TeamName`, `TeamId`, `ITeamRepository`; `VirtualMachine`, `BusinessApplication`, `CatalogRulesService`, `InventoryRulesService`; `SoftwareVersion`; `AuditItemType.Team`; a longer audit summary.
+- **Application:** `Catalog/TeamCatalogService`; owner in the VM, application, copy and search code; usage queries; `AffectedApplications`; `AuditLogService`.
 - **Infrastructure:** team mapping and repository, owner foreign keys, search, one migration.
 - **Api:** `TeamsController`; usage endpoints; changed VM and application inputs.
-- **web:** Teams page and menu entry, a team picker in the four owner forms, owner filters, edit warnings, a "deleted" view with history.
+- **web:** Teams page and menu entry, a team picker with "Add team" in the four owner forms, owner filters, edit warnings, a "deleted" view with history.
 - **Docs:** `CLAUDE.md`, `README.md`, `docs/adr/0001`, `LESSONS.md`.
 
 ## Out of scope
