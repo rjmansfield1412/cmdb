@@ -16,9 +16,10 @@ Source: the domain model review with Rob on 2026-12-23.
 
 ## Decisions
 
-Decided by Rob: an owner is **a team from a managed list**.
+Decided by Rob on 2026-12-23:
 
-Waiting for Rob's answer: **what happens when someone edits a catalogue entry that is in use**. This plan assumes the recommended option, to allow it after a warning. Part B changes if he picks another.
+- An owner is **a team from a managed list**.
+- Editing a catalogue entry that is in use is **allowed after a warning**.
 
 Made by this plan (please check these):
 
@@ -125,7 +126,6 @@ Written before each layer's code. Numbers are acceptance criteria.
 
 - **Size.** Teams touch every layer. If the pull request gets too big, B to E can go first in their own.
 - **The migration can't be undone cleanly.** Going back would turn teams into text again and lose descriptions.
-- **One decision is open** (part B, above).
 
 ## Status
 
