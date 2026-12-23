@@ -1,33 +1,23 @@
-import { makeStyles, Subtitle2, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, tokens } from '@fluentui/react-components'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useId, useState } from 'react'
-import { getVirtualMachineHistory } from '../../api/virtualMachines'
-import { vmsKey } from '../../app/queries'
-import { DataState } from '../../components/DataState'
-import { Pager } from '../../components/Pager'
-import { formatWhen } from '../../lib/dates'
+import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from '@fluentui/react-components'
+import { keepPreviousData, useQuery, type QueryKey } from '@tanstack/react-query'
+import { useState } from 'react'
+import type { AuditPage } from '../api/types'
+import { formatWhen } from '../lib/dates'
+import { DataState } from './DataState'
+import { Pager } from './Pager'
+import { Section } from './Section'
 
-const useStyles = makeStyles({
-  root: { border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, padding: tokens.spacingHorizontalM },
-  heading: { margin: 0, marginBottom: tokens.spacingVerticalS },
-})
-
-/** The VM's own audit entries and its installed software's, newest first. */
-export function HistorySection({ vmId }: { vmId: string }) {
-  const styles = useStyles()
-  const headingId = useId()
+/** One item's audit entries, newest first. `load` reads a page of them and `queryKey` says whose they are. */
+export function HistorySection({ queryKey, load }: { queryKey: QueryKey; load: (page: number, signal: AbortSignal) => Promise<AuditPage> }) {
   const [page, setPage] = useState(1)
   const history = useQuery({
-    queryKey: [...vmsKey, 'history', vmId, page],
-    queryFn: ({ signal }) => getVirtualMachineHistory(vmId, page, signal),
+    queryKey: [...queryKey, page],
+    queryFn: ({ signal }) => load(page, signal),
     placeholderData: keepPreviousData,
   })
 
   return (
-    <section className={styles.root} aria-labelledby={headingId}>
-      <h2 className={styles.heading}>
-        <Subtitle2 id={headingId}>History</Subtitle2>
-      </h2>
+    <Section title="History">
       <DataState query={history} loadingLabel="Loading history…" isEmpty={(h) => h.items.length === 0} empty="No changes recorded yet.">
         {(result) => (
           <>
@@ -57,6 +47,6 @@ export function HistorySection({ vmId }: { vmId: string }) {
           </>
         )}
       </DataState>
-    </section>
+    </Section>
   )
 }

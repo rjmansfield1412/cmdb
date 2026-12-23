@@ -1,7 +1,7 @@
-import type { OsEntry, Product, VirtualMachine, VmSearchResult, VmSummary, Zone } from '../api/types'
+import type { Application, ApplicationSearchResult, ApplicationSummary, OsEntry, Product, VirtualMachine, VmImpact, VmSearchResult, VmSummary, Zone } from '../api/types'
 
-export const zoneEast: Zone = { id: '22222222-2222-2222-2222-222222222222', name: 'US-East', description: null }
-export const zoneWest: Zone = { id: '66666666-6666-6666-6666-666666666666', name: 'US-West', description: null }
+export const zoneEast: Zone = { id: '22222222-2222-2222-2222-222222222222', name: 'US-East', description: null, externalDomain: 'useast.example.com' }
+export const zoneWest: Zone = { id: '66666666-6666-6666-6666-666666666666', name: 'US-West', description: null, externalDomain: null }
 
 export const rhel: OsEntry = {
   id: '33333333-3333-3333-3333-333333333333',
@@ -30,6 +30,7 @@ export const summary = (overrides: Partial<VmSummary> = {}): VmSummary => ({
   owner: 'Platform team',
   softwareCount: 2,
   productVersions: {},
+  applications: [],
   ...overrides,
 })
 
@@ -42,6 +43,8 @@ export const searchResult = (items: VmSummary[], overrides: Partial<VmSearchResu
   ...overrides,
 })
 
+export const noImpact: VmImpact = { environment: 'Production', placed: [], indirect: [] }
+
 export const vm = (overrides: Partial<VirtualMachine> = {}): VirtualMachine => ({
   id: '77777777-7777-7777-7777-777777777777',
   name: 'cache-01',
@@ -53,6 +56,57 @@ export const vm = (overrides: Partial<VirtualMachine> = {}): VirtualMachine => (
   software: [
     { id: '88888888-8888-8888-8888-888888888888', productId: redis.id, vendor: redis.vendor, productName: 'Redis', productType: 'Database', version: '7.2.4', installPath: '/opt/redis' },
   ],
+  ...overrides,
+})
+
+const dtaId = 'a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1'
+
+export const applicationSummary = (overrides: Partial<ApplicationSummary> = {}): ApplicationSummary => ({
+  id: dtaId,
+  name: 'DTA',
+  zoneId: zoneEast.id,
+  zoneName: zoneEast.name,
+  owner: 'Tenant team',
+  description: null,
+  componentCount: 2,
+  needsReview: false,
+  ...overrides,
+})
+
+export const applicationResult = (items: ApplicationSummary[], overrides: Partial<ApplicationSearchResult> = {}): ApplicationSearchResult => ({
+  items,
+  totalCount: items.length,
+  page: 1,
+  pageSize: 50,
+  corrections: [],
+  ...overrides,
+})
+
+/** DTA in US-East: a web front end with a production VM and URL, and a Redis cache with neither. */
+export const application = (overrides: Partial<Application> = {}): Application => ({
+  id: dtaId,
+  name: 'DTA',
+  zone: { id: zoneEast.id, name: zoneEast.name },
+  owner: 'Tenant team',
+  description: 'Tenant app',
+  components: [
+    {
+      id: 'c1c1c1c1-c1c1-c1c1-c1c1-c1c1c1c1c1c1',
+      name: 'Front end',
+      type: 'Web',
+      product: null,
+      placements: [{ id: 'p1', virtualMachineId: 'vm-1', virtualMachineName: 'web-01', environment: 'Production', software: null }],
+      endpoints: [
+        { id: 'e1', url: 'https://dta.useast.example.com', exposure: 'External', environment: 'Production', siteName: 'DTA site', virtualMachines: [{ id: 'vm-1', name: 'web-01' }] },
+        { id: 'e2', url: 'https://dta-test.internal/app', exposure: 'Internal', environment: 'Test', siteName: null, virtualMachines: [] },
+      ],
+    },
+    { id: 'c2c2c2c2-c2c2-c2c2-c2c2-c2c2c2c2c2c2', name: 'Session cache', type: 'Cache', product: redis, placements: [], endpoints: [] },
+  ],
+  dependsOn: [{ id: 'app-elastic', name: 'Search platform' }],
+  usedBy: [{ id: 'app-billing', name: 'Billing' }],
+  needsReview: false,
+  reviewReasons: [],
   ...overrides,
 })
 

@@ -5,6 +5,7 @@ import type {
   ProductType,
   RegisterVmInput,
   VirtualMachine,
+  VmImpact,
   VmSearchResult,
   VmSortField,
 } from './types'
@@ -38,6 +39,10 @@ export const getVirtualMachine = (id: string, signal?: AbortSignal) =>
 
 export const getVirtualMachineHistory = (id: string, page: number, signal?: AbortSignal) =>
   request<AuditPage>('GET', `${base}/${id}/history${toQueryString({ page })}`, undefined, signal)
+
+/** The applications on the VM and those affected through them. Read it before a delete or an environment change. */
+export const getVirtualMachineImpact = (id: string, signal?: AbortSignal) =>
+  request<VmImpact>('GET', `${base}/${id}/impact`, undefined, signal)
 
 export const registerVirtualMachine = (input: RegisterVmInput) => request<VirtualMachine>('POST', base, input)
 export const deleteVirtualMachine = (id: string) => request<void>('DELETE', `${base}/${id}`)

@@ -1,5 +1,6 @@
 import { Button, makeStyles, mergeClasses, Text, tokens } from '@fluentui/react-components'
 import {
+  AppsListRegular,
   ArrowExitRegular,
   BoxRegular,
   DesktopRegular,
@@ -58,6 +59,7 @@ const useStyles = makeStyles({
 
 const menu: { to: string; label: string; icon: ReactElement }[] = [
   { to: '/virtual-machines', label: 'Virtual machines', icon: <DesktopRegular /> },
+  { to: '/applications', label: 'Applications', icon: <AppsListRegular /> },
   { to: '/zones', label: 'Zones', icon: <GlobeRegular /> },
   { to: '/operating-systems', label: 'Operating systems', icon: <WindowRegular /> },
   { to: '/products', label: 'Products', icon: <BoxRegular /> },

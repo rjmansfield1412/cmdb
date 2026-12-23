@@ -2,8 +2,6 @@ import {
   Button,
   Field,
   makeStyles,
-  MessageBar,
-  MessageBarBody,
   SearchBox,
   Select,
   Table,
@@ -17,50 +15,35 @@ import {
 } from '@fluentui/react-components'
 import { AddRegular, ColumnTripleRegular, DismissRegular } from '@fluentui/react-icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { environments, productTypeLabels, productTypes, type Product, type SearchCorrection, type VmSummary } from '../api/types'
+import { environments, productTypeLabels, productTypes, type Product, type VmSummary } from '../api/types'
 import { searchVirtualMachines } from '../api/virtualMachines'
 import { useOperatingSystems, useProducts, useZones, vmsKey } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
+import { useSearchText } from '../app/useSearchText'
 import { ColumnPicker } from '../components/ColumnPicker'
 import { DataState } from '../components/DataState'
 import { PageHeader } from '../components/PageHeader'
 import { QuerySelect } from '../components/QuerySelect'
 import { Pager } from '../components/Pager'
+import { SearchCorrections } from '../components/SearchCorrections'
+import { SortHeaderCell } from '../components/SortHeaderCell'
 import { sortVersions } from '../lib/versionSort'
 import { loadSavedColumns, productIdOf, readView, saveColumns, vmColumns, writeView, type ColumnKey, type VmView } from '../lib/viewParams'
 import { AppLink } from '../components/AppLink'
 
 const pageSize = 50
-const searchPause = 300
 
 const useStyles = makeStyles({
   search: { width: '100%', maxWidth: '640px', marginBottom: tokens.spacingVerticalM },
   filters: { display: 'flex', flexWrap: 'wrap', gap: tokens.spacingHorizontalM, alignItems: 'flex-end', marginBottom: tokens.spacingVerticalM },
   filter: { minWidth: '160px' },
-  corrections: { marginBottom: tokens.spacingVerticalM },
   versions: { listStyle: 'none', margin: 0, padding: 0 },
   muted: { color: tokens.colorNeutralForeground3 },
   table: { minWidth: '640px' },
   scroll: { overflowX: 'auto' },
 })
-
-function CorrectionsNote({ corrections }: { corrections: SearchCorrection[] }) {
-  const styles = useStyles()
-  if (corrections.length === 0) return null
-  return (
-    <MessageBar intent="warning" className={styles.corrections} role="status" aria-label="Search corrections">
-      <MessageBarBody>
-        {corrections.map((c) => (
-          <div key={c.term}>
-            No exact match for “{c.term}”. Showing results for {c.matches.map((m) => m.toLocaleLowerCase()).join(', ')}.
-          </div>
-        ))}
-      </MessageBarBody>
-    </MessageBar>
-  )
-}
 
 function Cell({ row, column }: { row: VmSummary; column: ColumnKey }) {
   const styles = useStyles()
@@ -93,6 +76,13 @@ function Cell({ row, column }: { row: VmSummary; column: ColumnKey }) {
       return row.owner
     case 'software':
       return row.softwareCount
+    case 'applications':
+      return row.applications.map((a, index) => (
+        <Fragment key={a.id}>
+          {index > 0 && ', '}
+          <AppLink to={`/applications/${a.id}`}>{a.name}</AppLink>
+        </Fragment>
+      ))
     default:
       return null
   }
@@ -104,7 +94,6 @@ export function VmListPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const view = useMemo(() => readView(params, loadSavedColumns()), [params])
-  const [text, setText] = useState(view.q)
   const [picking, setPicking] = useState(false)
 
   const zones = useZones()
@@ -115,21 +104,8 @@ export function VmListPage() {
     const next = { ...view, page: 1, ...change }
     setParams(writeView(next), { replace })
   }
-
-  // Back and forward change the address; show its search in the box (adjusted during render, as React advises).
-  const [shownQ, setShownQ] = useState(view.q)
-  if (shownQ !== view.q) {
-    setShownQ(view.q)
-    setText(view.q)
-  }
-
-  // Search after a short pause in typing, replacing the address rather than adding a history entry per letter.
-  const searchFor = useEffectEvent((q: string) => update({ q }, true))
-  useEffect(() => {
-    if (text === view.q) return
-    const timer = setTimeout(() => searchFor(text), searchPause)
-    return () => clearTimeout(timer)
-  }, [text, view.q])
+  // Replaces the address rather than adding a history entry per search.
+  const [text, setText] = useSearchText(view.q, (q) => update({ q }, true))
 
   const versionsOf = view.columns.map(productIdOf).filter((id): id is string => id !== undefined)
   const request = {
@@ -175,7 +151,7 @@ export function VmListPage() {
         className={styles.search}
         size="large"
         aria-label="Search virtual machines"
-        placeholder="Search by name, owner, OS, software or version"
+        placeholder="Search by name, owner, OS, software, application or URL"
         value={text}
         onChange={(_, d) => setText(d.value)}
       />
@@ -250,7 +226,7 @@ export function VmListPage() {
       >
         {(result) => (
           <>
-            <CorrectionsNote corrections={result.corrections} />
+            <SearchCorrections corrections={result.corrections} />
             {result.items.length === 0 && <Text role="status">This page is past the end of the results.</Text>}
             <div className={styles.scroll}>
               <Table aria-label="Virtual machines" size="small" sortable className={styles.table}>
@@ -259,16 +235,7 @@ export function VmListPage() {
                     {view.columns.map((column) => {
                       const sortable = sortOf(column)
                       if (!sortable || !('sort' in sortable)) return <TableHeaderCell key={column}>{header(column)}</TableHeaderCell>
-                      const active = view.sort === sortable.sort
-                      return (
-                        <TableHeaderCell
-                          key={column}
-                          sortDirection={active ? (view.descending ? 'descending' : 'ascending') : undefined}
-                          onClick={() => update({ sort: sortable.sort, descending: active ? !view.descending : false })}
-                        >
-                          {header(column)}
-                        </TableHeaderCell>
-                      )
+                      return <SortHeaderCell key={column} label={sortable.label} field={sortable.sort} view={view} onSort={update} />
                     })}
                   </TableRow>
                 </TableHeader>

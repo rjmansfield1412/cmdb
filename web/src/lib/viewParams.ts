@@ -9,6 +9,7 @@ export const vmColumns = [
   { key: 'build', label: 'Build' },
   { key: 'owner', label: 'Owner', sort: 'Owner' },
   { key: 'software', label: 'Software' },
+  { key: 'applications', label: 'Applications' },
 ] as const satisfies readonly { key: string; label: string; sort?: VmSortField }[]
 
 export type VmColumnKey = (typeof vmColumns)[number]['key']
@@ -40,11 +41,19 @@ export type VmView = {
   columns: ColumnKey[]
 }
 
-function oneOf<T extends string>(values: readonly T[], value: string | null): T | undefined {
+/** The value if it is one of the known ones. */
+export function oneOf<T extends string>(values: readonly T[], value: string | null): T | undefined {
   return values.find((v) => v === value)
 }
 
-const id = (value: string | null) => (value && guid.test(value) ? value : undefined)
+/** An id from the address, or undefined if it isn't one. */
+export const idParam = (value: string | null) => (value && guid.test(value) ? value : undefined)
+
+/** A page number from the address, 1 if it isn't one. */
+export function pageParam(value: string | null): number {
+  const page = Number.parseInt(value ?? '', 10)
+  return Number.isFinite(page) && page > 1 ? page : 1
+}
 
 /** Keeps known columns once each, name first, and at most ten product columns. */
 export function cleanColumns(columns: readonly string[]): ColumnKey[] {
@@ -63,18 +72,17 @@ export function cleanColumns(columns: readonly string[]): ColumnKey[] {
 }
 
 export function readView(params: URLSearchParams, savedColumns?: readonly ColumnKey[]): VmView {
-  const page = Number.parseInt(params.get('page') ?? '', 10)
   const cols = params.get('cols')
   return {
     q: params.get('q') ?? '',
-    zone: id(params.get('zone')),
+    zone: idParam(params.get('zone')),
     environment: oneOf(environments, params.get('environment')),
-    os: id(params.get('os')),
-    product: id(params.get('product')),
+    os: idParam(params.get('os')),
+    product: idParam(params.get('product')),
     productType: oneOf(productTypes, params.get('productType')),
     sort: oneOf(vmSortFields, params.get('sort')) ?? 'Name',
     descending: params.get('desc') === '1',
-    page: Number.isFinite(page) && page > 1 ? page : 1,
+    page: pageParam(params.get('page')),
     columns: cols !== null ? cleanColumns(cols.split(',')) : savedColumns ? cleanColumns(savedColumns) : defaultColumns,
   }
 }

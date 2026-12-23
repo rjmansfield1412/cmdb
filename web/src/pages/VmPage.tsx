@@ -1,28 +1,32 @@
-import { Button, Field, Input, makeStyles, MessageBar, MessageBarBody, MessageBarTitle, Select, Text, Textarea, tokens } from '@fluentui/react-components'
+import { Button, Field, Input, makeStyles, MessageBar, MessageBarBody, MessageBarTitle, Text, Textarea, tokens } from '@fluentui/react-components'
 import { ArrowLeftRegular, DeleteRegular } from '@fluentui/react-icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../api/client'
-import { environments, type DeploymentEnvironment, type VirtualMachine } from '../api/types'
+import type { VirtualMachine } from '../api/types'
 import {
-  changeEnvironment,
   changeOperatingSystem,
   deleteVirtualMachine,
-  getVirtualMachine,
+  getVirtualMachineHistory,
   renameVirtualMachine,
   updateVmDetails,
 } from '../api/virtualMachines'
-import { auditKey, useOperatingSystems, vmsKey } from '../app/queries'
+import { refreshInventory, useOperatingSystems, vmImpactQuery, vmQuery, vmsKey } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
+import { AppLink } from '../components/AppLink'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataState } from '../components/DataState'
-import { EditableSection, ReadOnlySection } from '../components/EditableSection'
+import { EditableSection } from '../components/EditableSection'
+import { HistorySection } from '../components/HistorySection'
+import { ImpactWarning, VmImpactList } from '../components/Impact'
 import { PageHeader } from '../components/PageHeader'
 import { QuerySelect } from '../components/QuerySelect'
-import { HistorySection } from './vm/HistorySection'
+import { Section } from '../components/Section'
+import { afterDialogsClose } from '../lib/afterDialogsClose'
+import { orNull } from '../lib/words'
+import { EnvironmentSection } from './vm/EnvironmentSection'
 import { SoftwareSection } from './vm/SoftwareSection'
-import { AppLink } from '../components/AppLink'
 
 const useStyles = makeStyles({
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: tokens.spacingHorizontalM, marginBottom: tokens.spacingVerticalM },
@@ -30,8 +34,6 @@ const useStyles = makeStyles({
   muted: { color: tokens.colorNeutralForeground3 },
   pre: { whiteSpace: 'pre-wrap' },
 })
-
-const orNull = (value: string) => (value.trim() ? value.trim() : null)
 
 function Sections({ vm, onSaved }: { vm: VirtualMachine; onSaved: (vm: VirtualMachine) => Promise<void> }) {
   const styles = useStyles()
@@ -51,26 +53,10 @@ function Sections({ vm, onSaved }: { vm: VirtualMachine; onSaved: (vm: VirtualMa
         )}
         save={(name) => save(renameVirtualMachine(vm.id, name.trim()))}
       />
-      <ReadOnlySection title="Zone">
+      <Section title="Zone">
         <Text>{vm.zone.name}</Text>
-      </ReadOnlySection>
-      <EditableSection
-        title="Environment"
-        view={<Text>{vm.environment}</Text>}
-        start={() => vm.environment}
-        form={(environment, setEnvironment) => (
-          <Field label="Environment" required>
-            <Select value={environment} onChange={(_, d) => setEnvironment(d.value as DeploymentEnvironment)}>
-              {environments.map((e) => (
-                <option key={e} value={e}>
-                  {e}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-        save={(environment) => save(changeEnvironment(vm.id, environment))}
-      />
+      </Section>
+      <EnvironmentSection vm={vm} save={save} />
       <EditableSection
         title="Operating system"
         view={
@@ -142,26 +128,26 @@ export function VmPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
-  const vmKey = [...vmsKey, 'vm', id]
-  const query = useQuery({ queryKey: vmKey, queryFn: ({ signal }) => getVirtualMachine(id, signal) })
+  const { queryKey: vmKey } = vmQuery(id)
+  const query = useQuery(vmQuery(id))
+  const impact = useQuery(vmImpactQuery(id))
   usePageTitle(query.data?.name ?? 'Virtual machine')
   const [deleting, setDeleting] = useState(false)
 
   const saved = async (vm: VirtualMachine) => {
     queryClient.setQueryData(vmKey, vm)
-    // Search results, counts and history all change with the VM; refetch everything else about VMs.
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: vmsKey, predicate: (q) => q.queryKey[2] !== id || q.queryKey[1] !== 'vm' }),
-      queryClient.invalidateQueries({ queryKey: auditKey }),
-    ])
+    await refreshInventory(queryClient, vmKey)
   }
 
   const remove = useMutation({
     mutationFn: () => deleteVirtualMachine(id),
-    onSuccess: async () => {
-      queryClient.removeQueries({ queryKey: vmKey })
-      await queryClient.invalidateQueries({ queryKey: vmsKey })
-      navigate('/virtual-machines', { replace: true })
+    onSuccess: () => {
+      setDeleting(false)
+      afterDialogsClose(() => {
+        navigate('/virtual-machines', { replace: true })
+        queryClient.removeQueries({ queryKey: vmKey })
+        void refreshInventory(queryClient)
+      })
     },
   })
 
@@ -190,6 +176,7 @@ export function VmPage() {
                 icon={<DeleteRegular />}
                 onClick={() => {
                   remove.reset()
+                  void impact.refetch()
                   setDeleting(true)
                 }}
               >
@@ -198,8 +185,13 @@ export function VmPage() {
             </PageHeader>
             <Sections vm={vm} onSaved={saved} />
             <div className={styles.stack}>
+              <Section title="Applications">
+                <DataState query={impact} loadingLabel="Loading applications…" isEmpty={(i) => i.placed.length === 0} empty="No applications are recorded on this VM.">
+                  {(i) => <VmImpactList impact={i} links intro={`If this ${i.environment} VM fails, these applications are affected:`} />}
+                </DataState>
+              </Section>
               <SoftwareSection vm={vm} onChanged={saved} />
-              <HistorySection vmId={vm.id} />
+              <HistorySection queryKey={[...vmsKey, 'history', vm.id]} load={(page, signal) => getVirtualMachineHistory(vm.id, page, signal)} />
             </div>
             <ConfirmDelete
                 open={deleting}
@@ -210,7 +202,13 @@ export function VmPage() {
                 error={remove.error}
                 onConfirm={() => remove.mutate()}
                 onCancel={() => setDeleting(false)}
-              />
+              >
+                <ImpactWarning query={impact}>
+                  {(i) =>
+                    i.placed.length > 0 && <VmImpactList impact={i} intro="These applications lose this VM and will be marked as needing review:" />
+                  }
+                </ImpactWarning>
+              </ConfirmDelete>
           </>
         )}
       </DataState>

@@ -43,13 +43,14 @@ function writeSearch(search: AuditSearch): URLSearchParams {
   return params
 }
 
-/** Links an entry to its item: VMs and their software to the VM page, catalogue entries to their list while they exist. */
+/** Links an entry to its item: VMs, their software and applications to their page (which says when it's gone), catalogue entries to their list while they exist. */
 function ItemLink({ entry }: { entry: AuditEntry }) {
   const zones = useZones()
   const operatingSystems = useOperatingSystems()
   const products = useProducts()
   const to = (() => {
     if (entry.virtualMachineId) return `/virtual-machines/${entry.virtualMachineId}`
+    if (entry.itemType === 'Application') return `/applications/${entry.itemId}`
     if (entry.itemType === 'AvailabilityZone' && zones.data?.some((z) => z.id === entry.itemId)) return '/zones'
     if (entry.itemType === 'OsCatalogEntry' && operatingSystems.data?.some((o) => o.id === entry.itemId)) return '/operating-systems'
     if (entry.itemType === 'ProductCatalogEntry' && products.data?.some((p) => p.id === entry.itemId)) return '/products'

@@ -3,8 +3,8 @@ import { AddRegular } from '@fluentui/react-icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { Zone, ZoneInput } from '../api/types'
-import { createZone, deleteZone, updateZone } from '../api/zones'
-import { useZones, zonesKey, vmsKey } from '../app/queries'
+import { createZone, deleteZone, setExternalDomain, updateZone } from '../api/zones'
+import { refreshInventory, useZones, zonesKey } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataState } from '../components/DataState'
@@ -12,21 +12,34 @@ import { FormDialog } from '../components/FormDialog'
 import { PageHeader } from '../components/PageHeader'
 import { ReturnLink } from '../components/ReturnLink'
 import { RowActions } from '../components/RowActions'
+import { orNull } from '../lib/words'
 
-const blank: ZoneInput = { name: '', description: null }
+type Form = ZoneInput & { externalDomain: string }
+const blank: Form = { name: '', description: null, externalDomain: '' }
 
 export function ZonesPage() {
   usePageTitle('Zones')
   const zones = useZones()
   const queryClient = useQueryClient()
-  const [editing, setEditing] = useState<{ zone?: Zone; input: ZoneInput } | undefined>()
+  const [editing, setEditing] = useState<{ zone?: Zone; input: Form; detailsSaved?: boolean } | undefined>()
   const [deleting, setDeleting] = useState<Zone | undefined>()
 
-  // VM rows and pages show these names too.
   const refresh = () =>
-    Promise.all([queryClient.invalidateQueries({ queryKey: zonesKey }), queryClient.invalidateQueries({ queryKey: vmsKey })])
+    Promise.all([queryClient.invalidateQueries({ queryKey: zonesKey }), refreshInventory(queryClient)])
   const save = useMutation({
-    mutationFn: ({ zone, input }: { zone?: Zone; input: ZoneInput }) => (zone ? updateZone(zone.id, input) : createZone(input)),
+    mutationFn: async ({ zone, input }: { zone?: Zone; input: Form }) => {
+      const externalDomain = orNull(input.externalDomain)
+      const details = { name: input.name.trim(), description: orNull(input.description ?? '') }
+      setEditing((current) => current && { ...current, detailsSaved: false })
+      // The external domain has its own request. Send only what changed, and remember what is saved so far, so
+      // trying again after a refused domain doesn't create the zone twice.
+      let saved = zone
+      if (!saved) saved = await createZone(details)
+      else if (saved.name !== details.name || saved.description !== details.description) saved = await updateZone(saved.id, details)
+      setEditing((current) => current && { ...current, zone: saved, detailsSaved: true })
+      if (externalDomain !== saved.externalDomain) await setExternalDomain(saved.id, externalDomain)
+    },
+    onError: () => void refresh(),
     onSuccess: async () => {
       await refresh()
       setEditing(undefined)
@@ -42,7 +55,7 @@ export function ZonesPage() {
 
   const open = (zone?: Zone) => {
     save.reset()
-    setEditing({ zone, input: zone ? { name: zone.name, description: zone.description } : blank })
+    setEditing({ zone, input: zone ? { name: zone.name, description: zone.description, externalDomain: zone.externalDomain ?? '' } : blank })
   }
 
   return (
@@ -59,6 +72,7 @@ export function ZonesPage() {
             <TableHeader>
               <TableRow>
                 <TableHeaderCell>Name</TableHeaderCell>
+                <TableHeaderCell>External domain</TableHeaderCell>
                 <TableHeaderCell>Description</TableHeaderCell>
                 <TableHeaderCell>Actions</TableHeaderCell>
               </TableRow>
@@ -67,6 +81,7 @@ export function ZonesPage() {
               {list.map((zone) => (
                 <TableRow key={zone.id}>
                   <TableCell>{zone.name}</TableCell>
+                  <TableCell>{zone.externalDomain}</TableCell>
                   <TableCell>{zone.description}</TableCell>
                   <TableCell>
                     <RowActions
@@ -90,6 +105,7 @@ export function ZonesPage() {
         title={editing?.zone ? 'Edit zone' : 'New zone'}
         submitting={save.isPending}
         error={save.error}
+        errorTitle={editing?.detailsSaved ? 'The zone is saved, but not its external domain' : undefined}
         onCancel={() => setEditing(undefined)}
         onSubmit={() => editing && save.mutate({ zone: editing.zone, input: editing.input })}
       >
@@ -97,6 +113,12 @@ export function ZonesPage() {
           <>
           <Field label="Name" required>
             <Input value={editing.input.name} onChange={(_, d) => setEditing({ ...editing, input: { ...editing.input, name: d.value } })} />
+          </Field>
+          <Field label="External domain" hint="Optional, such as eu.example.com. External URLs in this zone must then be on it. URLs already recorded are kept.">
+            <Input
+              value={editing.input.externalDomain}
+              onChange={(_, d) => setEditing({ ...editing, input: { ...editing.input, externalDomain: d.value } })}
+            />
           </Field>
           <Field label="Description">
             <Textarea

@@ -1,6 +1,7 @@
-import { render } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
+import { expect } from 'vitest'
 import { AppRoutes } from '../app/AppRoutes'
 import { Providers } from '../app/Providers'
 import { createQueryClient } from '../app/queryClient'
@@ -24,3 +25,7 @@ export function renderApp(path: string | string[] = '/') {
 
 /** The current in-app address (path and query). */
 export const currentLocation = () => document.querySelector('[data-testid="location"]')?.textContent ?? ''
+
+/** Waits until no dialog is left, and the page behind it is visible to screen readers again. */
+export const dialogGone = () =>
+  waitFor(() => expect(document.querySelector('.fui-DialogSurface, body > [aria-hidden="true"]:not([data-tabster-dummy])')).toBeNull())

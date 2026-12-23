@@ -217,4 +217,20 @@ describe('VM list states and keyboard', () => {
     await user.keyboard('{Enter}')
     await waitFor(() => expect(currentLocation()).toBe('/virtual-machines/77777777-7777-7777-7777-777777777777'))
   })
+
+  it('shows an optional column of applications, kept in the address and remembered', async () => {
+    fakeApi({ ...referenceRoutes, 'GET /api/virtual-machines': searchResult([summary({ applications: [{ id: 'a', name: 'DTA' }, { id: 'b', name: 'Portal' }] })]) })
+    const { user } = renderApp('/virtual-machines')
+    await screen.findByRole('link', { name: 'cache-01' })
+    expect(screen.queryByRole('link', { name: 'DTA' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Columns' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'Applications' }))
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+    expect(await screen.findByRole('link', { name: 'DTA' })).toHaveAttribute('href', '/applications/a')
+    expect(headers()).toContain('Applications')
+    expect(currentLocation()).toContain('applications')
+    expect(localStorage.getItem('cmdb.vmColumns')).toContain('applications')
+  })
 })

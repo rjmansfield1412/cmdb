@@ -29,6 +29,7 @@ export function SignInPage() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (signIn.isPending) return
     const name = username.trim()
     if (!name) {
       setMissing(true)

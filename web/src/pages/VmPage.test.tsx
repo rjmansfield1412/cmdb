@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { AuditEntry, VirtualMachine } from '../api/types'
+import type { AuditEntry, VirtualMachine, VmImpact } from '../api/types'
 import { fakeApi, problem, type FakeRequest } from '../test/fakeApi'
-import { currentLocation, renderApp } from '../test/renderApp'
-import { referenceRoutes, rhel, vm } from '../test/sampleData'
+import { currentLocation, dialogGone, renderApp } from '../test/renderApp'
+import { noImpact, referenceRoutes, rhel, vm } from '../test/sampleData'
 
 const machine = vm()
 const page = `/virtual-machines/${machine.id}`
@@ -19,6 +19,7 @@ function vmRoutes(extra: Record<string, unknown> = {}) {
     ...referenceRoutes,
     'GET /api/virtual-machines/:id': () => current,
     'GET /api/virtual-machines/:id/history': noHistory,
+    'GET /api/virtual-machines/:id/impact': noImpact,
     'PUT /api/virtual-machines/:id/name': change((b) => ({ name: String(b.name) })),
     'PUT /api/virtual-machines/:id/environment': change((b) => ({ environment: b.environment as VirtualMachine['environment'] })),
     'PUT /api/virtual-machines/:id/operating-system': change((b) => ({ operatingSystem: { ...current.operatingSystem, build: b.build as string | null } })),
@@ -164,6 +165,159 @@ describe('VM page', () => {
 
     expect(await screen.findByText(/this virtual machine no longer exists/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'audit log' })).toHaveAttribute('href', '/audit?itemType=VirtualMachine')
+  })
+})
+
+const busy: VmImpact = {
+  environment: 'Production',
+  placed: [
+    { id: 'app-dta', name: 'DTA', components: [
+      { id: 'c1', name: 'Front end', type: 'Web', otherPlacements: 0 },
+      { id: 'c2', name: 'Session cache', type: 'Cache', otherPlacements: 2 },
+    ] },
+  ],
+  indirect: [{ id: 'app-billing', name: 'Billing', through: [{ id: 'app-portal', name: 'Customer Portal' }, { id: 'app-dta', name: 'DTA' }] }],
+}
+
+describe('Applications on a VM', () => {
+  it('lists the applications on it and those affected through them, with its environment', async () => {
+    fakeApi(vmRoutes({ 'GET /api/virtual-machines/:id/impact': busy }))
+    renderApp(page)
+    await screen.findByRole('heading', { level: 1, name: 'cache-01' })
+
+    const applications = section('Applications')
+    expect(await within(applications).findByText(/if this Production VM fails/i)).toBeInTheDocument()
+    expect(within(applications).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
+      'DTA: Front end (its only VM), Session cache',
+      'Billing, through Customer Portal and DTA',
+    ])
+    expect(within(applications).getByRole('link', { name: 'DTA' })).toHaveAttribute('href', '/applications/app-dta')
+  })
+
+  it('says when no application runs on it', async () => {
+    fakeApi(vmRoutes())
+    renderApp(page)
+    expect(await screen.findByText('No applications are recorded on this VM.')).toBeInTheDocument()
+  })
+
+  it('lists what is affected before deleting, and offers a retry when another change got in first', async () => {
+    let conflict = true
+    const api = fakeApi(vmRoutes({
+      'GET /api/virtual-machines/:id/impact': busy,
+      'DELETE /api/virtual-machines/:id': () => (conflict ? problem(409, 'Someone else changed or deleted this item at the same time. Reload and try again.') : undefined),
+      'GET /api/virtual-machines': { items: [], totalCount: 0, page: 1, pageSize: 50, corrections: [] },
+    }))
+    const { user } = renderApp(page)
+    await screen.findByRole('heading', { level: 1, name: 'cache-01' })
+    await user.click(screen.getByRole('button', { name: 'Delete VM' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete cache-01?' })
+    expect(await within(dialog).findByText('DTA: Front end (its only VM), Session cache')).toBeInTheDocument()
+    expect(within(dialog).getByText('Billing, through Customer Portal and DTA')).toBeInTheDocument()
+
+    await user.type(within(dialog).getByLabelText('Type cache-01 to confirm'), 'cache-01')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('at the same time')
+    conflict = false
+    await user.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(currentLocation()).toBe('/virtual-machines'))
+    expect(api.callsTo('DELETE /api/virtual-machines/:id')).toHaveLength(2)
+  })
+
+  const changeTo = async (user: ReturnType<typeof renderApp>['user'], environment: string) => {
+    await screen.findByRole('heading', { level: 1, name: 'cache-01' })
+    await user.click(within(section('Environment')).getByRole('button', { name: 'Edit environment' }))
+    await user.selectOptions(within(section('Environment')).getByLabelText(/environment/i), environment)
+    await user.click(within(section('Environment')).getByRole('button', { name: 'Save' }))
+  }
+
+  it('warns before changing the environment, and changes nothing when cancelled', async () => {
+    const api = fakeApi(vmRoutes({ 'GET /api/virtual-machines/:id/impact': busy }))
+    const { user } = renderApp(page)
+    await changeTo(user, 'Staging')
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Move cache-01 to Staging?' })
+    expect(await within(dialog).findByText(/DTA: Front end/)).toBeInTheDocument()
+    expect(dialog).toHaveTextContent(/stay on the VM and will be marked as needing review/)
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await dialogGone()
+    expect(within(section('Environment')).getByText('Production')).toBeInTheDocument()
+    expect(api.callsTo('PUT /api/virtual-machines/:id/environment')).toHaveLength(0)
+
+    await changeTo(user, 'Staging')
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Change environment' }))
+    await dialogGone()
+    expect(await within(section('Environment')).findByText('Staging')).toBeInTheDocument()
+    expect(api.callsTo('PUT /api/virtual-machines/:id/environment')).toHaveLength(1)
+  })
+
+  it('still warns when the affected applications cannot be loaded', async () => {
+    const api = fakeApi(vmRoutes({ 'GET /api/virtual-machines/:id/impact': problem(500, 'Database is down') }))
+    const { user } = renderApp(page)
+    await changeTo(user, 'Test')
+    const dialog = await screen.findByRole('alertdialog')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/affected applications could not be loaded/i)
+    await user.click(within(dialog).getByRole('button', { name: 'Change environment' }))
+    await waitFor(() => expect(api.callsTo('PUT /api/virtual-machines/:id/environment')).toHaveLength(1))
+  })
+
+  it('cannot be cancelled once the change is on its way', async () => {
+    const waiting: { answer?: (value: VmImpact) => void } = {}
+    let slow = false
+    const api = fakeApi(vmRoutes({ 'GET /api/virtual-machines/:id/impact': () => (slow ? new Promise<VmImpact>((resolve) => (waiting.answer = resolve)) : noImpact) }))
+    const { user } = renderApp(page)
+    await screen.findByText('No applications are recorded on this VM.')
+    slow = true
+    await changeTo(user, 'Test')
+    await user.click(within(section('Environment')).getByRole('button', { name: 'Cancel' }))
+    expect(within(section('Environment')).getByRole('button', { name: 'Saving…' })).toBeInTheDocument()
+    slow = false
+    waiting.answer?.(noImpact)
+    expect(await within(section('Environment')).findByRole('button', { name: 'Edit environment' })).toBeInTheDocument()
+    expect(section('Environment')).toHaveTextContent('Test')
+    expect(api.callsTo('PUT /api/virtual-machines/:id/environment')).toHaveLength(1)
+  })
+
+  it('sends a section once, however often Save is pressed', async () => {
+    const waiting: { answer?: (value: VirtualMachine) => void } = {}
+    const api = fakeApi(vmRoutes({ 'PUT /api/virtual-machines/:id/name': () => new Promise<VirtualMachine>((resolve) => (waiting.answer = resolve)) }))
+    const { user } = renderApp(page)
+    await screen.findByRole('heading', { level: 1, name: 'cache-01' })
+    await user.click(within(section('Name')).getByRole('button', { name: 'Edit name' }))
+    await user.type(within(section('Name')).getByRole('textbox'), '2{Enter}{Enter}')
+    await user.click(within(section('Name')).getByRole('button', { name: 'Saving…' }))
+    waiting.answer?.({ ...machine, name: 'cache-012' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'cache-012' })).toBeInTheDocument()
+    expect(api.callsTo('PUT /api/virtual-machines/:id/name')).toHaveLength(1)
+  })
+
+  it('says so when trying again finds no applications', async () => {
+    let fail = true
+    fakeApi(vmRoutes({ 'GET /api/virtual-machines/:id/impact': () => (fail ? problem(500, 'Database is down') : noImpact) }))
+    const { user } = renderApp(page)
+    await changeTo(user, 'Test')
+    const dialog = await screen.findByRole('alertdialog')
+    fail = false
+    await user.click(await within(dialog).findByRole('button', { name: 'Try again' }))
+    expect(await within(dialog).findByText('No applications run on it.')).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent(/needing review/)
+  })
+
+  it('reads what is affected again when the delete dialog opens', async () => {
+    let impact = noImpact
+    fakeApi(vmRoutes({ 'GET /api/virtual-machines/:id/impact': () => impact }))
+    const { user } = renderApp(page)
+    await screen.findByText('No applications are recorded on this VM.')
+    impact = busy // Placed by someone else since the page loaded.
+    await user.click(screen.getByRole('button', { name: 'Delete VM' }))
+    expect(await within(await screen.findByRole('alertdialog')).findByText(/DTA: Front end/)).toBeInTheDocument()
+  })
+
+  it('shows a refused change in the section after the warning', async () => {
+    fakeApi(vmRoutes({ 'GET /api/virtual-machines/:id/impact': busy, 'PUT /api/virtual-machines/:id/environment': problem(409, 'Someone else changed it.') }))
+    const { user } = renderApp(page)
+    await changeTo(user, 'Test')
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Change environment' }))
+    expect(await within(section('Environment')).findByRole('alert')).toHaveTextContent('Someone else changed it.')
   })
 })
 

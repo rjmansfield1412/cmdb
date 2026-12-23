@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { InstalledSoftware, Product, VirtualMachine } from '../api/types'
+import type { InstalledSoftware, Product, VirtualMachine, VmImpact } from '../api/types'
 import { fakeApi, problem, type FakeRequest } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
-import { elastic, redis, referenceRoutes, vm } from '../test/sampleData'
+import { elastic, noImpact, redis, referenceRoutes, vm } from '../test/sampleData'
 
 const machine = vm()
 const page = `/virtual-machines/${machine.id}`
@@ -25,6 +25,7 @@ function routes() {
       return product
     },
     'GET /api/virtual-machines/:id': () => current,
+    'GET /api/virtual-machines/:id/impact': noImpact as VmImpact,
     'GET /api/virtual-machines/:id/history': { items: [], totalCount: 0, page: 1, pageSize: 50 },
     'POST /api/virtual-machines/:id/software': (r: FakeRequest) => {
       current = { ...current, software: [...current.software, installed(r)] }
@@ -217,5 +218,22 @@ describe('Software errors', () => {
     await user.type(within(dialog).getByRole('combobox', { name: /product/i }), 'x')
     await user.keyboard('{Backspace}')
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Redis'])
+  })
+
+  it('mentions the review only when applications run on the VM', async () => {
+    const running: VmImpact = { ...noImpact, placed: [{ id: 'a', name: 'DTA', components: [{ id: 'c', name: 'Cache', type: 'Cache', otherPlacements: 0 }] }] }
+    let impact = running
+    fakeApi({ ...routes(), 'GET /api/virtual-machines/:id/impact': () => impact })
+    const first = renderApp(page)
+    await screen.findByText(/DTA/)
+    await first.user.click(screen.getByRole('button', { name: 'Uninstall Redis 7.2.4' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Applications linked to it will be marked as needing review.')
+    first.unmount()
+
+    impact = noImpact
+    const second = renderApp(page)
+    await screen.findByText('No applications are recorded on this VM.')
+    await second.user.click(screen.getByRole('button', { name: 'Uninstall Redis 7.2.4' }))
+    expect(await screen.findByRole('alertdialog')).not.toHaveTextContent('needing review')
   })
 })

@@ -1,3 +1,8 @@
+/* Follows the same setting as the theme, so scrollbars and the space beside an open dialog are dark in dark mode. */
+:root {
+  color-scheme: light dark;
+}
+
 body {
   margin: 0;
 }
