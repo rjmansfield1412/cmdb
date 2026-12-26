@@ -1,4 +1,5 @@
 ---
+name: pdca-check
 description: PDCA Check step. Runs the full build, lint and test suite, records the result, and fixes failures before handing over to review. Use after implementing a planned change, or whenever asked to verify the repository is green.
 argument-hint: "[plan id, defaults to the newest]"
 ---

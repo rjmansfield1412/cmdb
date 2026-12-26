@@ -1,0 +1,5 @@
+#!/bin/sh
+# Refuses Claude's commits that have not passed scripts/check.mjs. Switched on with: git config core.hooksPath .githooks
+# Claude Code sets CLAUDECODE. People's own commits stop here, so they don't need Node on the path.
+[ -n "$CLAUDECODE" ] || exit 0
+exec node scripts/commit-gate.mjs

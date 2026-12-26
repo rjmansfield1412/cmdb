@@ -1,4 +1,5 @@
 ---
+name: pdca-do
 description: PDCA Do step. Implements the approved plan in docs/pdca/, tests first, respecting the DDD layering rules. Use after a plan has been approved.
 argument-hint: "[plan id, defaults to the newest]"
 ---
