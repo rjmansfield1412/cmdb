@@ -110,7 +110,7 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
         Stamp<ProductCatalogEntry>(NormalizedKey, entry => entry.UniqueKey);
         Stamp<InstalledSoftware>(NormalizedVersion, installed => installed.Version.Normalized);
         Stamp<Team>(NormalizedName, team => team.Name.Normalized);
-        Stamp<User>(NormalizedName, user => user.Username.Normalized);
+        Stamp<User>(NormalizedName, user => user.IsVerified ? null : user.Username.Normalized);
         Stamp<BusinessApplication>(NormalizedName, application => application.Name.Normalized);
         Stamp<ApplicationComponent>(NormalizedComponentName, component => component.NormalizedName);
         Stamp<Endpoint>(NormalizedUrl, endpoint => endpoint.Url.Value.ToUpperInvariant());
@@ -160,14 +160,14 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
         }
     }
 
-    private void Stamp<TEntity>(string property, Func<TEntity, string> value)
+    private void Stamp<TEntity>(string property, Func<TEntity, string?> value)
         where TEntity : class
     {
         foreach (var entry in ChangeTracker.Entries<TEntity>())
         {
             if (entry.State is EntityState.Added or EntityState.Modified)
             {
-                entry.Property<string>(property).CurrentValue = value(entry.Entity);
+                entry.Property<string?>(property).CurrentValue = value(entry.Entity);
             }
         }
     }

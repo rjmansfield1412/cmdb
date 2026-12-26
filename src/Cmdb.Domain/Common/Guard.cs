@@ -22,6 +22,21 @@ internal static class Guard
         return string.IsNullOrEmpty(trimmed) ? null : MaxLength(trimmed, maxLength, what);
     }
 
+    /// <summary>
+    /// Makes a value from outside fit instead of refusing it: drops control characters, trims, and cuts it to the
+    /// longest allowed length without splitting a character. Null when nothing is left.
+    /// </summary>
+    public static string? Shortened(string? value, int maxLength)
+    {
+        var text = string.Concat((value ?? string.Empty).Where(c => !char.IsControl(c))).Trim();
+        if (text.Length > maxLength)
+        {
+            text = text[..(char.IsHighSurrogate(text[maxLength - 1]) ? maxLength - 1 : maxLength)].TrimEnd();
+        }
+
+        return text.Length == 0 ? null : text;
+    }
+
     /// <summary>Throws unless the value is one of the enum's named members.</summary>
     public static TEnum Defined<TEnum>(TEnum value, string what)
         where TEnum : struct, Enum =>

@@ -12,7 +12,7 @@ builder.Services
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<CmdbExceptionHandler>();
 builder.Services.AddOpenApi();
-builder.Services.AddCmdbSessions(builder.Environment);
+builder.Services.AddCmdbSessions(builder.Configuration, builder.Environment);
 builder.Services.AddCmdbApplication();
 builder.Services.AddCmdbPersistence(builder.Configuration);
 

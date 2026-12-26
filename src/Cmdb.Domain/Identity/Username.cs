@@ -2,7 +2,7 @@ using Cmdb.Domain.Common;
 
 namespace Cmdb.Domain.Identity;
 
-/// <summary>The name a person signs in with. Unique, compared case-insensitively (accented letters included).</summary>
+/// <summary>The name a person signs in with, compared case-insensitively (accented letters included). Unique among username-only users.</summary>
 public sealed record Username
 {
     public const int MaxLength = 100;

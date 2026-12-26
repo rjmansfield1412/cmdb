@@ -8,6 +8,7 @@ public sealed record AuditEntryDto(
     DateTimeOffset At,
     Guid UserId,
     string UserDisplayName,
+    bool IsVerified,
     AuditAction Action,
     AuditItemType ItemType,
     Guid ItemId,

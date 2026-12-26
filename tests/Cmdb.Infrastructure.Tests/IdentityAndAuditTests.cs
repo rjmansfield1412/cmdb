@@ -30,7 +30,7 @@ public sealed class IdentityAndAuditTests : IDisposable
         User user, AuditAction action, AuditItemType type, DateTimeOffset at, Guid? vmId = null, string name = "item", Guid? itemId = null)
     {
         await using var db = _database.NewContext();
-        var entry = AuditEntry.Record(at, user.Id, action, type, itemId ?? Guid.NewGuid(), name, vmId, $"{action} {name}");
+        var entry = AuditEntry.Record(at, user.Id, isVerified: false, action, type, itemId ?? Guid.NewGuid(), name, vmId, $"{action} {name}");
         new AuditLogRepository(db).Add(entry);
         await db.SaveChangesAsync();
         return entry;
@@ -65,6 +65,81 @@ public sealed class IdentityAndAuditTests : IDisposable
         await SaveUserAsync("josé");
 
         await Assert.ThrowsAsync<DbUpdateException>(() => SaveUserAsync("JOSÉ"));
+    }
+
+    private async Task<User> SaveProviderUserAsync(string subject, string username, string issuer = "https://login.example.com")
+    {
+        await using var db = _database.NewContext();
+        var user = User.CreateFromProvider(ExternalIdentity.Create(issuer, subject), username, null);
+        new UserRepository(db).Add(user);
+        await db.SaveChangesAsync();
+        return user;
+    }
+
+    [Fact]
+    public async Task Single_sign_on_user_round_trips_and_is_found_only_by_its_exact_identity()
+    {
+        var saved = await SaveProviderUserAsync("abC", "rob");
+
+        await using var db = _database.NewContext();
+        var repository = new UserRepository(db);
+
+        Assert.Equal(saved.Id, (await repository.GetByExternalIdentityAsync(ExternalIdentity.Create("https://login.example.com", "abC")))!.Id);
+        Assert.Null(await repository.GetByExternalIdentityAsync(ExternalIdentity.Create("https://login.example.com", "abc")));
+        Assert.Null(await repository.GetByExternalIdentityAsync(ExternalIdentity.Create("https://other.example.com", "abC")));
+        Assert.Null(await repository.GetByUsernameAsync(Username.Create("rob")));
+        Assert.True((await repository.GetByIdAsync(saved.Id))!.IsVerified);
+    }
+
+    [Fact]
+    public async Task New_names_from_the_provider_are_saved_even_when_only_the_case_changes()
+    {
+        var saved = await SaveProviderUserAsync("1", "rob");
+        await using (var db = _database.NewContext())
+        {
+            (await new UserRepository(db).GetByIdAsync(saved.Id))!.UpdateFromProvider("ROB", "Rob M");
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.NewContext();
+        var user = (await new UserRepository(read).GetByIdAsync(saved.Id))!;
+        Assert.Equal(("ROB", "Rob M", saved.ExternalIdentity), (user.Username.Value, user.DisplayName, user.ExternalIdentity));
+    }
+
+    [Fact]
+    public async Task Database_rejects_a_second_user_with_the_same_external_identity()
+    {
+        await SaveProviderUserAsync("1", "rob");
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => SaveProviderUserAsync("1", "someone-else"));
+    }
+
+    [Fact]
+    public async Task Single_sign_on_users_may_share_a_username_with_each_other_and_with_a_username_only_user()
+    {
+        await SaveUserAsync("rob");
+        await SaveProviderUserAsync("1", "rob");
+        await SaveProviderUserAsync("2", "ROB");
+        await SaveProviderUserAsync("1", "rob", "https://other.example.com");
+
+        await using var db = _database.NewContext();
+        Assert.Equal(4, await db.Users.CountAsync());
+        Assert.False((await new UserRepository(db).GetByUsernameAsync(Username.Create("Rob")))!.IsVerified);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Audit_entry_keeps_whether_the_sign_in_was_verified(bool verified)
+    {
+        var rob = await SaveUserAsync("rob");
+        await using (var db = _database.NewContext())
+        {
+            db.Add(AuditEntry.Record(Day1, rob.Id, verified, AuditAction.Created, AuditItemType.Team, Guid.NewGuid(), "x", null, "x"));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(verified, Assert.Single(await QueryAsync()).IsVerified);
     }
 
     [Fact]
@@ -194,7 +269,7 @@ public sealed class IdentityAndAuditTests : IDisposable
     public async Task Database_rejects_an_audit_entry_for_an_unknown_user()
     {
         await using var db = _database.NewContext();
-        db.Add(AuditEntry.Record(Day1, UserId.New(), AuditAction.Created, AuditItemType.AvailabilityZone, Guid.NewGuid(), "x", null, "x"));
+        db.Add(AuditEntry.Record(Day1, UserId.New(), isVerified: false, AuditAction.Created, AuditItemType.AvailabilityZone, Guid.NewGuid(), "x", null, "x"));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }

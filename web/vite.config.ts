@@ -12,7 +12,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:5080',
+      // Keep this host name, so single sign-on comes back here and not to the API's own port.
+      '/api': { target: 'http://localhost:5080', changeOrigin: false },
     },
   },
   test: {

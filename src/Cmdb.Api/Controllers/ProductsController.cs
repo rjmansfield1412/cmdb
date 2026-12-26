@@ -1,5 +1,7 @@
+using Cmdb.Api.Identity;
 using Cmdb.Application.Catalog;
 using Cmdb.Domain.Catalog;
+using Cmdb.Domain.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Cmdb.Api.Controllers;
@@ -20,6 +22,7 @@ public sealed class ProductsController(ProductCatalogService products) : Control
     public Task<CatalogUsageDto> Usage(Guid id, CancellationToken cancellationToken) => products.GetUsageAsync(id, cancellationToken);
 
     [HttpPost]
+    [RequireRole(Role.Editor)]
     public async Task<ActionResult<ProductDto>> Create(ProductInput input, CancellationToken cancellationToken)
     {
         var product = await products.CreateAsync(input, cancellationToken).ConfigureAwait(false);
@@ -27,9 +30,11 @@ public sealed class ProductsController(ProductCatalogService products) : Control
     }
 
     [HttpPut("{id:guid}")]
+    [RequireRole(Role.Administrator)]
     public Task<ProductDto> Update(Guid id, ProductInput input, CancellationToken cancellationToken) => products.UpdateAsync(id, input, cancellationToken);
 
     [HttpDelete("{id:guid}")]
+    [RequireRole(Role.Administrator)]
     public async Task<NoContentResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         await products.DeleteAsync(id, cancellationToken).ConfigureAwait(false);

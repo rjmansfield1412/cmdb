@@ -34,4 +34,7 @@ Lessons learned at the end of each PDCA cycle. The Plan step reads this file bef
 - **When a list shows a value made from several fields, search it as shown**: the OS version was left out of search because plan 002 listed fields, not what people see on screen. (from 010)
 - **Test a reviewer or gate with planted mistakes, then without them**: 12 planted sign-in flaws and a fixed version showed that the security reviewer finds what matters and doesn't cry wolf. A small unrelated change checks that it stays quiet. (from 013)
 - **Single sign-on: save nothing until every check has passed**: `OnTokenValidated` runs before the nonce check, so saving a user or an audit entry there records refused sign-ins. Do it in `OnTicketReceived`. (from 013, for 008)
+- **Try a redirect through the development web server, in a browser**: every test passed, but Vite changed the host name, so the provider sent people back to the wrong port. (from 008)
+- **An anonymous address that makes the server call out needs a limit**: checking that the provider is up before each sign-in let anyone flood it. Share one answer for a few seconds. (from 008)
+- **"Undo" text and comments are claims too**: a migration comment said nobody could sign in with an id, and a review showed they could. Assert it in the test. (from 008)
 - **Single sign-on: pin `Microsoft.Bcl.Cryptography`**: on 26 December 2026 the OpenID Connect package 10.0.16 pulled in 10.0.2, which has a known vulnerability and fails our build (NU1903). A direct reference to 10.0.16 fixed it. (from 013, for 008)

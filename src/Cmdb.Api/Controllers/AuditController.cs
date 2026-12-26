@@ -8,7 +8,7 @@ namespace Cmdb.Api.Controllers;
 [Route("api/audit")]
 public sealed class AuditController(AuditLogService auditLog) : ControllerBase
 {
-    /// <summary>The audit log, newest first. Sign-ins and sign-outs are not listed.</summary>
+    /// <summary>The audit log, newest first. Only Administrators get sign-ins and sign-outs; for others, asking for them returns none.</summary>
     /// <param name="user">User ids; repeat for "any of".</param>
     /// <param name="action">Actions; repeat for "any of".</param>
     /// <param name="itemType">Item types; repeat for "any of".</param>

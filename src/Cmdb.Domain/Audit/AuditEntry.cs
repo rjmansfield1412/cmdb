@@ -55,6 +55,12 @@ public sealed class AuditEntry : AggregateRoot<AuditEntryId>
 
     public UserId UserId { get; private set; }
 
+    /// <summary>
+    /// True when the identity provider had confirmed who the user was. Kept as it was at the time, so checking
+    /// passwords later can't turn old entries into verified ones.
+    /// </summary>
+    public bool IsVerified { get; private set; }
+
     public AuditAction Action { get; private set; }
 
     public AuditItemType ItemType { get; private set; }
@@ -72,6 +78,7 @@ public sealed class AuditEntry : AggregateRoot<AuditEntryId>
     public static AuditEntry Record(
         DateTimeOffset at,
         UserId userId,
+        bool isVerified,
         AuditAction action,
         AuditItemType itemType,
         Guid itemId,
@@ -83,6 +90,7 @@ public sealed class AuditEntry : AggregateRoot<AuditEntryId>
         {
             At = at.ToUniversalTime(),
             UserId = Guard.Reference(userId, "User"),
+            IsVerified = isVerified,
             Action = Guard.Defined(action, "Audit action"),
             ItemType = Guard.Defined(itemType, "Audit item type"),
             ItemId = itemId == Guid.Empty ? throw new DomainException("Audit item id is required.") : itemId,

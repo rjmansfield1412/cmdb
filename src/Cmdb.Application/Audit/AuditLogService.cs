@@ -1,3 +1,4 @@
+using Cmdb.Application.Identity;
 using Cmdb.Domain.Audit;
 using Cmdb.Domain.Identity;
 using Cmdb.Domain.Inventory;
@@ -5,14 +6,14 @@ using Cmdb.Domain.Inventory;
 namespace Cmdb.Application.Audit;
 
 /// <summary>Reads the audit log and the histories of VMs and applications.</summary>
-public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineRepository virtualMachines, IApplicationRepository applications)
+public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineRepository virtualMachines, IApplicationRepository applications, ICurrentUser currentUser)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
     public const int MaxPage = 100_000;
 
-    /// <summary>Sign-ins and sign-outs are recorded but hidden until there is an administrator role.</summary>
-    private static readonly AuditAction[] HiddenActions = [AuditAction.SignedIn, AuditAction.SignedOut];
+    /// <summary>Sign-ins and sign-outs, which only an Administrator may see. Histories never include them.</summary>
+    private static readonly AuditAction[] SignInActions = [AuditAction.SignedIn, AuditAction.SignedOut];
 
     public async Task<AuditLogPage> GetLogAsync(AuditLogQuery request, CancellationToken cancellationToken = default)
     {
@@ -31,7 +32,7 @@ public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineReposit
             request.To,
             VirtualMachineId: null,
             ItemId: null,
-            HiddenActions,
+            currentUser.Role == Role.Administrator ? [] : SignInActions,
             request.Page,
             request.PageSize);
         return await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
@@ -41,7 +42,7 @@ public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineReposit
     public async Task<AuditLogPage> GetVmHistoryAsync(Guid virtualMachineId, int page = 1, int pageSize = DefaultPageSize, CancellationToken cancellationToken = default)
     {
         ValidatePaging(page, pageSize);
-        var criteria = new AuditLogCriteria([], [], [], null, null, virtualMachineId, null, HiddenActions, page, pageSize);
+        var criteria = new AuditLogCriteria([], [], [], null, null, virtualMachineId, null, SignInActions, page, pageSize);
         var history = await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
         return history.TotalCount > 0 || await virtualMachines.GetByIdAsync(new VirtualMachineId(virtualMachineId), cancellationToken).ConfigureAwait(false) is not null
             ? history
@@ -54,7 +55,7 @@ public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineReposit
         ValidatePaging(page, pageSize);
 
         // Limited to applications, so the id of something else, such as a zone, is still not found.
-        var criteria = new AuditLogCriteria([], [], [AuditItemType.Application], null, null, null, applicationId, HiddenActions, page, pageSize);
+        var criteria = new AuditLogCriteria([], [], [AuditItemType.Application], null, null, null, applicationId, SignInActions, page, pageSize);
         var history = await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
         return history.TotalCount > 0 || await applications.GetByIdAsync(new BusinessApplicationId(applicationId), cancellationToken).ConfigureAwait(false) is not null
             ? history
