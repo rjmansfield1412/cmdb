@@ -38,6 +38,18 @@ public class AuditRecordingTests
         Assert.Equal(3, _db.Saves);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Each_entry_says_whether_the_sign_in_was_verified(bool verified)
+    {
+        _db.IsVerified = verified;
+
+        await Zones.CreateAsync(new ZoneInput("UK South", null));
+
+        Assert.Equal(verified, Last.IsVerified);
+    }
+
     [Fact]
     public async Task A_failed_change_records_nothing()
     {

@@ -16,6 +16,7 @@ internal sealed class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEn
         builder.Property(e => e.At).IsRequired();
         builder.Property(e => e.UserId).HasConversion(Converters.UserId).IsRequired();
         builder.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).IsRequired().OnDelete(DeleteBehavior.Restrict);
+        builder.Property(e => e.IsVerified).IsRequired();
         builder.Property(e => e.Action).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(e => e.ItemType).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(e => e.ItemId).IsRequired();

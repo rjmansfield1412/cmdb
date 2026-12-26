@@ -12,7 +12,14 @@ internal sealed class UserRepository(CmdbDbContext db) : IUserRepository
     {
         ArgumentNullException.ThrowIfNull(username);
         var normalized = username.Normalized;
-        return db.Users.SingleOrDefaultAsync(u => EF.Property<string>(u, CmdbDbContext.NormalizedName) == normalized, cancellationToken);
+        return db.Users.SingleOrDefaultAsync(u => EF.Property<string?>(u, CmdbDbContext.NormalizedName) == normalized, cancellationToken);
+    }
+
+    public Task<User?> GetByExternalIdentityAsync(ExternalIdentity identity, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        var (issuer, subject) = (identity.Issuer, identity.Subject);
+        return db.Users.SingleOrDefaultAsync(u => u.ExternalIdentity!.Issuer == issuer && u.ExternalIdentity.Subject == subject, cancellationToken);
     }
 
     public async Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken = default) =>

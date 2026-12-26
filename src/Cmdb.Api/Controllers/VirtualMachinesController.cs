@@ -1,8 +1,10 @@
+using Cmdb.Api.Identity;
 using Cmdb.Application.Applications;
 using Cmdb.Application.Audit;
 using Cmdb.Application.Search;
 using Cmdb.Application.VirtualMachines;
 using Cmdb.Domain.Catalog;
+using Cmdb.Domain.Identity;
 using Cmdb.Domain.Inventory;
 using Microsoft.AspNetCore.Mvc;
 
@@ -57,6 +59,7 @@ public sealed class VirtualMachinesController(
     public Task<VirtualMachineImpactDto> Impact(Guid id, CancellationToken cancellationToken) => impact.GetVirtualMachineImpactAsync(id, cancellationToken);
 
     [HttpPost]
+    [RequireRole(Role.Editor)]
     public async Task<ActionResult<VirtualMachineDto>> Register(RegisterVmInput input, CancellationToken cancellationToken)
     {
         var vm = await virtualMachines.RegisterAsync(input, cancellationToken).ConfigureAwait(false);
@@ -64,22 +67,27 @@ public sealed class VirtualMachinesController(
     }
 
     [HttpPut("{id:guid}/name")]
+    [RequireRole(Role.Editor)]
     public Task<VirtualMachineDto> Rename(Guid id, RenameVmInput input, CancellationToken cancellationToken) =>
         virtualMachines.RenameAsync(id, input, cancellationToken);
 
     [HttpPut("{id:guid}/environment")]
+    [RequireRole(Role.Editor)]
     public Task<VirtualMachineDto> ChangeEnvironment(Guid id, ChangeEnvironmentInput input, CancellationToken cancellationToken) =>
         virtualMachines.ChangeEnvironmentAsync(id, input, cancellationToken);
 
     [HttpPut("{id:guid}/operating-system")]
+    [RequireRole(Role.Editor)]
     public Task<VirtualMachineDto> ChangeOperatingSystem(Guid id, ChangeOperatingSystemInput input, CancellationToken cancellationToken) =>
         virtualMachines.ChangeOperatingSystemAsync(id, input, cancellationToken);
 
     [HttpPut("{id:guid}/details")]
+    [RequireRole(Role.Editor)]
     public Task<VirtualMachineDto> UpdateDetails(Guid id, UpdateVmDetailsInput input, CancellationToken cancellationToken) =>
         virtualMachines.UpdateDetailsAsync(id, input, cancellationToken);
 
     [HttpDelete("{id:guid}")]
+    [RequireRole(Role.Editor)]
     public async Task<NoContentResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         await virtualMachines.DeleteAsync(id, cancellationToken).ConfigureAwait(false);

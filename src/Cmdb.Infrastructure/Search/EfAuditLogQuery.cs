@@ -73,7 +73,7 @@ internal sealed class EfAuditLogQuery(CmdbDbContext db) : IAuditLogQuery
 
         var items = rows
             .Select(r => new AuditEntryDto(
-                r.Entry.Id.Value, r.Entry.At, r.Entry.UserId.Value, r.DisplayName, r.Entry.Action, r.Entry.ItemType,
+                r.Entry.Id.Value, r.Entry.At, r.Entry.UserId.Value, r.DisplayName, r.Entry.IsVerified, r.Entry.Action, r.Entry.ItemType,
                 r.Entry.ItemId, r.Entry.ItemName, r.Entry.VirtualMachineId, r.Entry.Summary))
             .ToList();
         return new SearchPage<AuditEntryDto>(items, total);

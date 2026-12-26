@@ -1,6 +1,8 @@
+using Cmdb.Api.Identity;
 using Cmdb.Application.Applications;
 using Cmdb.Application.Audit;
 using Cmdb.Application.Search;
+using Cmdb.Domain.Identity;
 using Cmdb.Domain.Inventory;
 using Microsoft.AspNetCore.Mvc;
 
@@ -44,6 +46,7 @@ public sealed class ApplicationsController(
     public Task<ApplicationDto> Get(Guid id, CancellationToken cancellationToken) => applications.GetAsync(id, cancellationToken);
 
     [HttpPost]
+    [RequireRole(Role.Editor)]
     public async Task<ActionResult<ApplicationDto>> Create(CreateApplicationInput input, CancellationToken cancellationToken)
     {
         var application = await applications.CreateAsync(input, cancellationToken).ConfigureAwait(false);
@@ -51,14 +54,17 @@ public sealed class ApplicationsController(
     }
 
     [HttpPut("{id:guid}/name")]
+    [RequireRole(Role.Editor)]
     public Task<ApplicationDto> Rename(Guid id, RenameApplicationInput input, CancellationToken cancellationToken) =>
         applications.RenameAsync(id, input, cancellationToken);
 
     [HttpPut("{id:guid}/details")]
+    [RequireRole(Role.Editor)]
     public Task<ApplicationDto> UpdateDetails(Guid id, UpdateApplicationDetailsInput input, CancellationToken cancellationToken) =>
         applications.UpdateDetailsAsync(id, input, cancellationToken);
 
     [HttpDelete("{id:guid}")]
+    [RequireRole(Role.Editor)]
     public async Task<NoContentResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         await applications.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
@@ -66,6 +72,7 @@ public sealed class ApplicationsController(
     }
 
     [HttpPost("{id:guid}/dependencies")]
+    [RequireRole(Role.Editor)]
     public async Task<ActionResult<ApplicationDto>> AddDependency(Guid id, DependencyInput input, CancellationToken cancellationToken)
     {
         var application = await applications.AddDependencyAsync(id, input, cancellationToken).ConfigureAwait(false);
@@ -73,16 +80,19 @@ public sealed class ApplicationsController(
     }
 
     [HttpDelete("{id:guid}/dependencies/{dependsOnId:guid}")]
+    [RequireRole(Role.Editor)]
     public Task<ApplicationDto> RemoveDependency(Guid id, Guid dependsOnId, CancellationToken cancellationToken) =>
         applications.RemoveDependencyAsync(id, dependsOnId, cancellationToken);
 
     /// <summary>Clears the review reasons the person was shown.</summary>
     [HttpPost("{id:guid}/review")]
+    [RequireRole(Role.Editor)]
     public Task<ApplicationDto> MarkReviewed(Guid id, ReviewInput input, CancellationToken cancellationToken) =>
         applications.MarkReviewedAsync(id, input, cancellationToken);
 
     /// <summary>Copies the application to another zone and lists the dependencies and URLs that were left out.</summary>
     [HttpPost("{id:guid}/copies")]
+    [RequireRole(Role.Editor)]
     public async Task<ActionResult<CopiedApplicationDto>> Copy(Guid id, CopyApplicationInput input, CancellationToken cancellationToken)
     {
         var copy = await copies.CopyAsync(id, input, cancellationToken).ConfigureAwait(false);

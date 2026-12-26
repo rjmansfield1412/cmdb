@@ -67,11 +67,17 @@ internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRep
 
     public UserId? UserId { get; set; } = Cmdb.Domain.Identity.UserId.New();
 
+    public Role Role { get; set; } = Role.Administrator;
+
+    public bool IsVerified { get; set; }
+
     public void Add(User user) => Users.Add(user);
 
     public Task<User?> GetByIdAsync(UserId id, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(u => u.Id == id));
 
-    public Task<User?> GetByUsernameAsync(Username username, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(u => u.Username == username));
+    public Task<User?> GetByUsernameAsync(Username username, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(u => !u.IsVerified && u.Username == username));
+
+    public Task<User?> GetByExternalIdentityAsync(ExternalIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(u => u.ExternalIdentity == identity));
 
     public Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<User>>([.. Users]);
 

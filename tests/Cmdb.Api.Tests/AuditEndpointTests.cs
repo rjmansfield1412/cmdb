@@ -5,6 +5,9 @@ namespace Cmdb.Api.Tests;
 
 public class AuditEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApiFactory>
 {
+    /// <summary>Leaves out sign-ins, which an administrator would otherwise see.</summary>
+    private const string Changes = "&action=Created&action=Updated&action=Deleted";
+
     private static JsonElement[] Items(JsonElement page) => page.GetProperty("items").EnumerateArray().ToArray();
 
     private ApiClient As(string username) => new(factory.CreateClient(), username);
@@ -22,7 +25,7 @@ public class AuditEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApiF
         var product = await api.CreateProductAsync();
         var os = await api.CreateOsAsync();
 
-        var mine = Items(await api.GetAsync($"/api/audit?user={me}"));
+        var mine = Items(await api.GetAsync($"/api/audit?user={me}{Changes}"));
         Assert.Equal(["Created OsCatalogEntry", "Created ProductCatalogEntry", "Updated AvailabilityZone", "Created AvailabilityZone"],
             mine.Select(e => $"{e.GetProperty("action").GetString()} {e.GetProperty("itemType").GetString()}"));
         Assert.All(mine, e => Assert.Equal(name, e.GetProperty("userDisplayName").GetString()));
@@ -43,7 +46,7 @@ public class AuditEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApiF
         await api.ExpectAsync(HttpStatusCode.BadRequest, HttpMethod.Post, "/api/zones", new { name = " " });
         await api.ExpectAsync(HttpStatusCode.NotFound, HttpMethod.Delete, $"/api/zones/{Guid.NewGuid()}");
 
-        Assert.Single(Items(await api.GetAsync($"/api/audit?user={me}")));
+        Assert.Single(Items(await api.GetAsync($"/api/audit?user={me}{Changes}")));
     }
 
     [Fact]
@@ -88,13 +91,15 @@ public class AuditEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApiF
     }
 
     [Fact]
-    public async Task Sign_ins_are_not_listed()
+    public async Task Sign_ins_are_listed_for_an_administrator()
     {
+        // Who may not see them is tested per role in SignIn/RoleTests.
         var api = As(ApiClient.Unique("quiet"));
         var me = ApiClient.Id(await api.GetAsync("/api/session"));
 
-        Assert.Empty(Items(await api.GetAsync($"/api/audit?user={me}")));
-        Assert.Empty(Items(await api.GetAsync("/api/audit?action=SignedIn")));
+        var entry = Assert.Single(Items(await api.GetAsync($"/api/audit?user={me}")));
+
+        Assert.Equal(("SignedIn", false), (entry.GetProperty("action").GetString(), entry.GetProperty("isVerified").GetBoolean()));
     }
 
     [Fact]
@@ -107,7 +112,7 @@ public class AuditEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApiF
         await api.CreateZoneAsync();
 
         // From yesterday to tomorrow, so a run that crosses midnight UTC still finds both entries.
-        var page = await api.GetAsync($"/api/audit?user={me}&from={Day(-1)}&to={Day(1)}&page=2&pageSize=1");
+        var page = await api.GetAsync($"/api/audit?user={me}{Changes}&from={Day(-1)}&to={Day(1)}&page=2&pageSize=1");
         Assert.Equal((2, 2, 1), (page.GetProperty("totalCount").GetInt32(), page.GetProperty("page").GetInt32(), Items(page).Length));
         Assert.Empty(Items(await api.GetAsync($"/api/audit?user={me}&to=2000-01-01")));
         await api.ExpectAsync(HttpStatusCode.BadRequest, HttpMethod.Get, "/api/audit?from=2026-12-21&to=2026-12-01");

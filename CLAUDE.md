@@ -7,7 +7,7 @@ A Configuration Management Database for an internal team of about 500 people. It
 - **Back end:** C# on .NET 10, ASP.NET Core Web API (`src/`), xUnit tests (`tests/`).
 - **Front end:** React 19 + TypeScript, Vite, Vitest + Testing Library (`web/`).
 - **Database:** SQLite first, via EF Core behind repository interfaces, so other providers (SQL Server, PostgreSQL) can be added in Infrastructure only.
-- **Auth (later):** optional OpenID Connect SSO with role-based access, switchable at startup.
+- **Auth:** OpenID Connect single sign-on with three roles, or a username only. The sign-in mode is set at startup (`SignIn` settings, see `README.md`).
 
 ## How to work here: PDCA
 
@@ -47,6 +47,7 @@ Rules:
 - VMs and the applications they affect are saved in one transaction, not through events (`docs/adr/0001`).
 - One repository per aggregate root. No generic repository exposing `IQueryable`.
 - Controllers stay thin: translate HTTP to an application command or query and back.
+- Every endpoint that changes something carries `[RequireRole(...)]`, and is listed with its role in `tests/Cmdb.Api.Tests/SignIn/RoleTests.cs`. Without it, anyone signed in could call it.
 - Database-provider-specific code lives only in Infrastructure. Tests that touch persistence use SQLite (in-memory or a temp file).
 - Treat warnings as errors (set in `Directory.Build.props`). Don't suppress an analyzer without a comment saying why.
 
@@ -84,10 +85,15 @@ Four bounded contexts: **Catalog** (`Cmdb.Domain.Catalog`, reference data admini
 | Needs review | An application with at least one review reason. Marking as reviewed clears only the reasons the person was shown. |
 | Impact | What is affected if a VM or application fails, directly or through dependencies, with the shortest route to each. |
 | In use | A zone, OS entry, product or team that a VM or application references. Things in use cannot be deleted. |
-| User | Identity aggregate root: someone who signs in. Unique `Username` (ignoring case), `DisplayName` (the username until SSO supplies one). Created on first sign-in. |
-| Signed-in user | Who is acting in a request, from the sign-in cookie (`ICurrentUser`). Until SSO exists, signing in trusts the username; the password never leaves the browser. |
-| Audit entry | Audit aggregate root, append-only: when, which user, action (SignedIn, SignedOut, Created, Updated, Deleted), item type, item id, item name at the time, the VM it belongs to, and a short summary. No old or new values yet. |
-| Audit log | All audit entries, newest first. Every change writes one entry in the same save as the change (`AuditRecorder`), plus one for each application it leaves needing review. Sign-ins and sign-outs are stored but not listed until there is an administrator role. |
+| User | Identity aggregate root: someone who signs in. Created on first sign-in. Has a `Username`, unique (ignoring case) only among username-only users, and a `DisplayName`. A single sign-on user also has an external identity, and takes both names from the provider at each sign-in. A username-only user and a single sign-on user are never joined, even if the names match. |
+| Signed-in user | Who is acting in a request, with their role and whether they are verified, from the sign-in cookie (`ICurrentUser`). |
+| Role | `Role`: what a signed-in person may do. Reader (see everything), Editor (also change VMs and applications, and add products and teams) or Administrator (also maintain zones and the catalogue, and see sign-ins). Belongs to the sign-in, not to the user. |
+| Role groups | `RoleGroups`: which of the provider's groups give which role. The highest wins, and no match gives Reader. |
+| Sign-in mode | `SignInMode`: SingleSignOn, ReadOnlyFallback (single sign-on is down: a username is enough, everyone is a Reader) or UsernameOnly (everyone is an Administrator). Set at startup, with no default outside development. A sign-in made in one mode is refused in the others. |
+| External identity | `ExternalIdentity`: the identity provider's permanent ID for a person (issuer and subject), compared exactly. The only way a single sign-on user is recognised. |
+| Verified | Said of a sign-in, and the audit entries made during it, when the identity provider confirmed who the person is. |
+| Audit entry | Audit aggregate root, append-only: when, which user, action (SignedIn, SignedOut, Created, Updated, Deleted), item type, item id, item name at the time, the VM it belongs to, whether the user was verified, and a short summary. No old or new values yet. |
+| Audit log | All audit entries, newest first. Every change writes one entry in the same save as the change (`AuditRecorder`), plus one for each application it leaves needing review. Only Administrators see sign-ins and sign-outs. |
 | VM history | A VM's own audit entries plus its installed software's. Like an application's history, it can still be read after the item is deleted. |
 | View | A VM or application list's search, filters, sort, columns and page, kept in the page address so it can be bookmarked or shared. The VM list's column choice is also remembered in the browser. |
 
@@ -97,11 +103,13 @@ Add new terms here when a plan introduces them.
 
 ## HTTP API
 
-Routes live under `/api` (OpenAPI at `/openapi/v1.json` in Development). JSON is camelCase with enums as strings. Errors are problem details: 400 for broken rules and bad input, 401 when not signed in, 404 for an unknown id in the URL, 409 for conflicts.
+Routes live under `/api` (OpenAPI at `/openapi/v1.json` in Development). JSON is camelCase with enums as strings. Errors are problem details: 400 for broken rules and bad input, 401 when not signed in, 403 when the role is too low, 404 for an unknown id in the URL, 409 for conflicts.
 
-- `session`: sign in (POST `{ "username" }`, sets the HttpOnly, SameSite=Strict `cmdb.session` cookie; any other property, such as a password, is a 400), current user (GET), sign out (DELETE). Everything else except `/api/health` needs the cookie.
-- `audit`: the audit log (`?user=&action=&itemType=&from=&to=&page=&pageSize=`).
-- `users`: everyone who has signed in, sorted by display name (for the audit log's person filter).
+- `session`: current user with `role` and `isVerified` (GET), sign out of the CMDB only (DELETE), and sign in with only a username (POST `{ "username" }`; any other property, such as a password, is a 400; 404 in single sign-on mode). Signing in sets the HttpOnly, SameSite=Strict `cmdb.session` cookie, which lasts `SignIn:Duration` and is refused in another sign-in mode. Everything else except `/api/health` and the two below needs the cookie.
+- `session/options`: the sign-in mode, for the sign-in page.
+- `session/sso?returnTo=`: goes to the identity provider, which comes back to `session/sso/callback`. A failure ends at `/sign-in?error=unavailable|refused|failed&returnTo=`.
+- `audit`: the audit log (`?user=&action=&itemType=&from=&to=&page=&pageSize=`). Entries carry `isVerified`.
+- `users`: everyone who has signed in, sorted by display name, with `isVerified` (for the audit log's person filter).
 - `zones`, `catalog/operating-systems`, `catalog/products` (filter `?type=`): list, get, create, update (PUT), delete. `zones/{id}/external-domain` (PUT) sets or clears the external domain.
 - `catalog/teams`: list, get, create, update (PUT), delete.
 - `catalog/operating-systems/{id}/usage` and `catalog/products/{id}/usage`: how many VMs and applications use it. The API edits an entry in use without asking, so screens read this first to warn people.
@@ -118,7 +126,7 @@ Search matches every word as a case-insensitive substring of the VM's name, owne
 
 ## Roadmap
 
-Step 3 is plans 002 (API and search), 003 (users, audit log and API additions for the UI) and 004 (web UI). Step 4 adds applications: plan 005 is the back end, 006 the screens. Plan 007 makes owners teams and fixes gaps in the model. Step 5 adds SSO, password checks and roles.
+Step 3 is plans 002 (API and search), 003 (users, audit log and API additions for the UI) and 004 (web UI). Step 4 adds applications: plan 005 is the back end, 006 the screens. Plan 007 makes owners teams and fixes gaps in the model. Step 5 is plan 008, single sign-on and roles: first the back end, then the screens. Plan 012, the Windows install, comes after it. Password checks come later.
 
 Tools to add later (Rob deferred these on 26 December 2026):
 

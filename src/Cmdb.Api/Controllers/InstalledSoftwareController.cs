@@ -1,4 +1,6 @@
+using Cmdb.Api.Identity;
 using Cmdb.Application.VirtualMachines;
+using Cmdb.Domain.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Cmdb.Api.Controllers;
@@ -9,6 +11,7 @@ namespace Cmdb.Api.Controllers;
 public sealed class InstalledSoftwareController(VirtualMachineService virtualMachines) : ControllerBase
 {
     [HttpPost]
+    [RequireRole(Role.Editor)]
     public async Task<ActionResult<VirtualMachineDto>> Install(Guid id, InstallSoftwareInput input, CancellationToken cancellationToken)
     {
         var (softwareId, vm) = await virtualMachines.InstallSoftwareAsync(id, input, cancellationToken).ConfigureAwait(false);
@@ -16,10 +19,12 @@ public sealed class InstalledSoftwareController(VirtualMachineService virtualMac
     }
 
     [HttpPut("{softwareId:guid}")]
+    [RequireRole(Role.Editor)]
     public Task<VirtualMachineDto> Update(Guid id, Guid softwareId, UpdateSoftwareInput input, CancellationToken cancellationToken) =>
         virtualMachines.UpdateSoftwareAsync(id, softwareId, input, cancellationToken);
 
     [HttpDelete("{softwareId:guid}")]
+    [RequireRole(Role.Editor)]
     public Task<VirtualMachineDto> Uninstall(Guid id, Guid softwareId, CancellationToken cancellationToken) =>
         virtualMachines.UninstallSoftwareAsync(id, softwareId, cancellationToken);
 }

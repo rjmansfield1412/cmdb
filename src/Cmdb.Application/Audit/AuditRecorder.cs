@@ -17,6 +17,6 @@ public sealed class AuditRecorder(IAuditLogRepository auditLog, ICurrentUser cur
     {
         var userId = currentUser.UserId
             ?? throw new InvalidOperationException("A change was made with nobody signed in. Every changing endpoint must require a signed-in user.");
-        auditLog.Add(AuditEntry.Record(clock.GetUtcNow(), userId, action, itemType, itemId, itemName, virtualMachineId, summary));
+        auditLog.Add(AuditEntry.Record(clock.GetUtcNow(), userId, currentUser.IsVerified, action, itemType, itemId, itemName, virtualMachineId, summary));
     }
 }

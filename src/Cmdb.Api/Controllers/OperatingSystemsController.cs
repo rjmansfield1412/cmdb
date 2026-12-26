@@ -1,4 +1,6 @@
+using Cmdb.Api.Identity;
 using Cmdb.Application.Catalog;
+using Cmdb.Domain.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Cmdb.Api.Controllers;
@@ -18,6 +20,7 @@ public sealed class OperatingSystemsController(OsCatalogService osCatalog) : Con
     public Task<CatalogUsageDto> Usage(Guid id, CancellationToken cancellationToken) => osCatalog.GetUsageAsync(id, cancellationToken);
 
     [HttpPost]
+    [RequireRole(Role.Administrator)]
     public async Task<ActionResult<OsEntryDto>> Create(OsEntryInput input, CancellationToken cancellationToken)
     {
         var entry = await osCatalog.CreateAsync(input, cancellationToken).ConfigureAwait(false);
@@ -25,9 +28,11 @@ public sealed class OperatingSystemsController(OsCatalogService osCatalog) : Con
     }
 
     [HttpPut("{id:guid}")]
+    [RequireRole(Role.Administrator)]
     public Task<OsEntryDto> Update(Guid id, OsEntryInput input, CancellationToken cancellationToken) => osCatalog.UpdateAsync(id, input, cancellationToken);
 
     [HttpDelete("{id:guid}")]
+    [RequireRole(Role.Administrator)]
     public async Task<NoContentResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         await osCatalog.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
