@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { Application, CopiedApplication } from '../api/types'
 import { fakeApi, problem, type FakeAnswer } from '../test/fakeApi'
-import { currentLocation, renderApp } from '../test/renderApp'
+import { currentLocation, dialogGone, go, hiddenBehindDialog, renderApp } from '../test/renderApp'
 import { application, applicationResult, referenceRoutes, zoneWest } from '../test/sampleData'
 
 const dta = application()
@@ -211,5 +211,38 @@ describe('Application page', () => {
     fakeApi(routes({ 'GET /api/applications/:id': problem(404, 'Not found'), 'GET /api/applications/:id/history': problem(404, 'Not found') }))
     renderApp(page)
     expect(await screen.findByText('No application found at this address')).toBeInTheDocument()
+  })
+})
+
+describe('Leaving through the browser history with a dialog open', () => {
+  const other = application({ id: 'app-other', name: 'Billing' })
+  const either: FakeAnswer = (r) => (r.params.id === other.id ? other : dta)
+
+  it('closes the dialog and leaves the other application readable', async () => {
+    fakeApi(routes({ 'GET /api/applications/:id': either }))
+    const { user } = renderApp([page, `/applications/${other.id}`])
+    await screen.findByRole('heading', { level: 1, name: 'Billing' })
+    go(-1)
+    await opened()
+    await user.click(screen.getByRole('button', { name: 'Delete application' }))
+    await hiddenBehindDialog()
+
+    go(1)
+
+    await dialogGone()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Billing' })).toBeInTheDocument()
+  })
+
+  it('leaves a different page readable too', async () => {
+    fakeApi(routes())
+    const { user } = renderApp(['/applications', page])
+    await opened()
+    await user.click(screen.getByRole('button', { name: 'Copy to another zone' }))
+    await hiddenBehindDialog()
+
+    go(-1)
+
+    await dialogGone()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Applications' })).toBeInTheDocument()
   })
 })

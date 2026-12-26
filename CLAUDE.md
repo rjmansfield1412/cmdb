@@ -114,7 +114,7 @@ Routes live under `/api` (OpenAPI at `/openapi/v1.json` in Development). JSON is
 - `applications/{id}/components`, and below each component `/placements` and `/endpoints`: add, change (PUT), remove.
 - Search with `versionsOf={productId}` (repeat, at most 10) adds `productVersions` to each row: every installed version of each chosen product, as a list.
 
-Search matches every word as a case-insensitive substring of the VM's name, owner, description, OS and build, its installed products and versions, and its applications' names and URLs (a URL finds only the VMs in that endpoint's environment). Application search covers name, owner, description, components, products and URLs. A word with no exact match falls back to close spellings (`FuzzyTermResolver`), reported in `corrections`.
+Search matches every word as a case-insensitive substring of the VM's name, owner, description, OS (vendor, name, edition and version, such as `9.4`) and build, its installed products and versions, and its applications' names and URLs (a URL finds only the VMs in that endpoint's environment). Application search covers name, owner, description, components, products and URLs. A word with no exact match falls back to close spellings (`FuzzyTermResolver`), reported in `corrections`.
 
 ## Roadmap
 
@@ -133,7 +133,8 @@ Tools to add later (Rob deferred these on 26 December 2026):
 - Every data view handles loading, empty and error states (`DataState`), and is keyboard accessible.
 - UI: Fluent UI (`@fluentui/react-components`), `react-router` for pages and view state in the address, TanStack Query for server data. Shared reference-data queries live in `web/src/app/queries.ts`; anything about VMs sits under the `vms` query key so one invalidation refreshes lists, pages, counts and history, and applications sit under `applications`. VMs and applications show each other, so after a change call `refreshInventory`, not one key.
 - Use `AppLink` for links inside the app, so they look like Fluent links and keep router behaviour.
-- Keep dialogs mounted and toggle `open`. Unmounting an open Fluent dialog can leave the rest of the page `aria-hidden`. To leave the page from inside a dialog, close it first and navigate with `afterDialogsClose`.
+- Keep dialogs mounted and toggle `open`. Unmounting an open Fluent dialog can leave the rest of the page `aria-hidden`. To leave the page from inside a dialog, close it first and navigate with `afterDialogsClose`. The browser's Back and Forward can still remove an open one; `FocusManager` in `Providers` covers that, so keep it.
+- A page for one record starts afresh for each id (`key={id}`), so an open form can't be saved to another record.
 - Shared building blocks are in `web/src/components/`: `Section` and `EditableSection` for page sections, `ComboBox` and the pickers on it (`ProductPicker`, `TeamPicker`, `VmPicker`, `ApplicationPicker`), `Impact` for affected applications, `ConfirmDelete` for anything that needs a yes, `UsageWarning` when editing a catalogue entry, `DeletedItem` for the address of something that is gone.
 - Warn before a change that affects applications: read the impact first, show it with `ImpactWarning`, and still allow the change if the list can't load.
 - Anything that hangs out of a dialog (a list, a menu) goes in a Fluent `Portal`; dialog content clips it. Never put a layout class on `FluentProvider`: Fluent copies it to every portal.

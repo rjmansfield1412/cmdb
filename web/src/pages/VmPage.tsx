@@ -120,6 +120,11 @@ function Sections({ vm, onSaved }: { vm: VirtualMachine; onSaved: (vm: VirtualMa
 
 export function VmPage() {
   const { id = '' } = useParams()
+  // One VM's open forms and dialogs must not carry over to the next.
+  return <OneVm key={id} id={id} />
+}
+
+function OneVm({ id }: { id: string }) {
   const styles = useStyles()
   const navigate = useNavigate()
   const location = useLocation()

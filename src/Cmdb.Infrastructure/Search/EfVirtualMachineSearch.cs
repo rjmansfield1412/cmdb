@@ -177,7 +177,9 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
             .Where(o => alternatives.Any(a =>
                 o.Vendor.ToUpper().Contains(a) ||
                 o.Name.ToUpper().Contains(a) ||
-                (o.Edition != null && o.Edition.ToUpper().Contains(a))))
+                (o.Edition != null && o.Edition.ToUpper().Contains(a)) ||
+                // The version as DisplayName shows it, so "9.4" is one word.
+                (o.MinorVersion == null ? o.MajorVersion : o.MajorVersion + "." + o.MinorVersion).ToUpper().Contains(a)))
             .Select(o => o.Id);
 
         var matchingOwners = db.Teams

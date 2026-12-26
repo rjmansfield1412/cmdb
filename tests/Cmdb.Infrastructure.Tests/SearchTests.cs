@@ -93,6 +93,26 @@ public sealed class SearchTests : IDisposable
     public async Task A_term_matches_each_searchable_field(string term, string expected) =>
         Assert.Equal([expected], await FindAsync(term));
 
+    [Theory]
+    [InlineData("9.4")]
+    [InlineData("9.")]
+    public async Task An_os_version_matches_as_it_is_shown(string term) =>
+        Assert.Equal(["es-01", "k8s-node-01", "redis-01"], await FindAsync("ENTERPRISE", "LINUX", term));
+
+    [Theory]
+    [InlineData("41", "fedora-01")]
+    [InlineData("R2.SP1", "legacy-01")]
+    [InlineData("41.", null)]
+    public async Task An_os_version_may_lack_a_minor_part_or_contain_letters(string term, string? expected)
+    {
+        var fedora = OsCatalogEntry.Create(new OsReleaseDetails(OsFamily.Linux, "Fedora Project", "Fedora", null, "41", null, null));
+        var legacy = OsCatalogEntry.Create(new OsReleaseDetails(OsFamily.Windows, "Microsoft", "Windows Server 2008", null, "r2", "sp1", null));
+        await AddVmAsync(Vm("fedora-01", _uk, DeploymentEnvironment.Test, fedora, null, null, null), fedora);
+        await AddVmAsync(Vm("legacy-01", _uk, DeploymentEnvironment.Test, legacy, null, null, null), legacy);
+
+        Assert.Equal(expected is null ? [] : [expected], await FindAsync(term));
+    }
+
     [Fact]
     public async Task A_term_can_match_several_vms() =>
         Assert.Equal(["k8s-node-01", "redis-01"], await FindAsync("REDIS"));
@@ -189,7 +209,7 @@ public sealed class SearchTests : IDisposable
         var values = await new EfSearchVocabulary(db).GetValuesAsync();
 
         Assert.Superset(
-            new HashSet<string> { "web-01", "Platform team", "Public web server", "20348.2849", "Microsoft", "Windows Server 2022", "Datacenter", "Redis Ltd", "Elasticsearch", "8.15.0", "SUSE" },
+            new HashSet<string> { "web-01", "Platform team", "Public web server", "20348.2849", "Microsoft", "Windows Server 2022", "Datacenter", "9.4", "Redis Ltd", "Elasticsearch", "8.15.0", "SUSE" },
             values.ToHashSet());
     }
 
