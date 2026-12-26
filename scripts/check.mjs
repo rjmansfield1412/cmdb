@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { fingerprint } from './fingerprint.mjs'
+import { workingTree } from './fingerprint.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const web = join(root, 'web')
@@ -23,6 +23,8 @@ function run(label, cmd, cmdArgs, cwd) {
     process.exit(result.status ?? 1)
   }
 }
+
+run('scripts: test', 'node', ['--test', 'scripts/commit-gate.test.mjs'], root)
 
 if (!args.has('--skip-dotnet')) {
   run('dotnet build', 'dotnet', ['build', 'Cmdb.slnx', '-c', 'Release', '--nologo'], root)
@@ -43,7 +45,7 @@ if (args.size === 0) {
   mkdirSync(stateDir, { recursive: true })
   writeFileSync(
     join(stateDir, 'last-green.json'),
-    JSON.stringify({ fingerprint: fingerprint(root), at: new Date().toISOString() }, null, 2) + '\n',
+    JSON.stringify({ tree: workingTree(root), at: new Date().toISOString() }, null, 2) + '\n',
   )
 }
 

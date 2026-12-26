@@ -1,4 +1,5 @@
 ---
+name: pdca-plan
 description: PDCA Plan step. Turns a change request into a written, test-first plan in docs/pdca/ and waits for approval. Use at the start of any feature, fix or refactor in this repository.
 argument-hint: <what to change>
 ---
@@ -11,7 +12,7 @@ Do not write production code in this step.
 
 1. **Learn from earlier cycles.** Read `CLAUDE.md` and `docs/pdca/LESSONS.md`. Apply every lesson that is relevant and say which ones you applied.
 2. **Understand the current code.** Find the aggregates, value objects, application services, repositories, endpoints and UI components this change touches. Note the existing tests that cover them.
-3. **Pick an id.** Use the next free number and a short slug, for example `007-fuzzy-search`. Create the branch `pdca/<id>` from the default branch if you are not already on a `pdca/` branch.
+3. **Pick an id.** Use the next free number and a short slug, for example `007-fuzzy-search`. Create the branch `pdca/<id>` from the default branch unless you are already on a `pdca/` branch or were given a branch to work on.
 4. **Write `docs/pdca/<id>/plan.md`** with these sections:
    - **Goal**: one or two sentences in the user's language.
    - **Domain impact**: which bounded context and aggregates change; new or changed invariants; new domain events. Use the ubiquitous language from `CLAUDE.md` and add any new terms to its glossary.
