@@ -9,10 +9,10 @@ Install, upgrade and back up the CMDB on a Windows server we run ourselves, with
 **Install or upgrade.** Download the release package from GitHub, copy it to the server, unzip it and run this in PowerShell as an administrator:
 
 ```powershell
-.\Install-Cmdb.ps1 -HostName cmdb.example.internal -CertificateSubject cmdb.example.internal
+.\Install-Cmdb.ps1 -HostName cmdb.example.internal -CertificateSubject cmdb.example.internal -SignInMode SingleSignOn
 ```
 
-The same command installs the first time and upgrades after that. Later runs remember the host name and certificate. It asks no questions, so a deployment tool you already use can run it too.
+The same command installs the first time and upgrades after that. Single sign-on also needs the provider's settings, which the installer takes from a file. Later runs remember all of these. It asks no questions, so a deployment tool you already use can run it too.
 
 **Release.** Pushing a version tag such as `v1.0.0` makes GitHub run the full check, test the installer on a real Windows machine and publish the package.
 
@@ -46,7 +46,18 @@ The package includes .NET, so the server needs neither .NET nor Node.js, and no 
 4. **Someone starts each upgrade.** GitHub can't reach into your network, and the usual way round that, a GitHub runner on your server, is unsafe while the repository is public: [GitHub advises against it](https://docs.github.com/en/actions/reference/security/secure-use), because a stranger's pull request could run code on the server.
 5. **.NET security fixes arrive with a new CMDB release**, not through Windows Update, because the package includes .NET. Someone must publish a release when Microsoft issues a fix that matters.
 6. **Backups run nightly at 02:00 and 14 are kept.** They are on the same server, so your normal server backup must copy the `backups` folder somewhere else.
-7. **Only test data until single sign-on works**, as you decided for step 5. Until then anyone who can reach the address can sign in with any name and change anything, so limit who can reach it.
+7. **Real data only with single sign-on.** An install in username-only mode is for test data: anyone who can reach it can sign in with any name and change anything, so limit who can reach it.
+
+## Fit with plan 008 (single sign-on and roles)
+
+Plan 008 is built first, so this plan adapts:
+
+- **The installer must be told the sign-in mode** on a first install, and stops with a clear message if it isn't. The CMDB won't start without one.
+- **It writes the single sign-on settings** to the settings file and stops other accounts on the server reading the client secret.
+- **The installer test uses username-only mode**, because it has no identity provider.
+- **`docs/install.md` explains the read-only fallback**: change the mode in the settings file and restart the `Cmdb` service.
+- **An identity provider outage must not undo an upgrade.** The health check has to pass while the provider is down.
+- **Sign-in addresses stay under `/api`**, so the web page fallback can't catch them.
 
 ## Lessons applied
 
@@ -102,7 +113,7 @@ Installing, on a clean Windows server:
 7. One command gives a working CMDB over HTTPS, without .NET or Node.js installed.
 8. The service runs under its own account, which can't change the program or settings.
 9. The service starts by itself after the server restarts, and after a crash.
-10. A failed check before installing changes nothing on the server.
+10. A failed check before installing, including a missing sign-in mode, changes nothing on the server. Other accounts on the server can't read the client secret.
 
 Upgrading, backing up and removing:
 
@@ -116,7 +127,7 @@ Upgrading, backing up and removing:
 Releasing and documentation:
 
 17. A version tag publishes the package and its checksum only if every check and installer test passes.
-18. `docs/install.md` covers requirements, the certificate, installing, upgrading, backing up, restoring, renewing the certificate, removing and common problems. Every command in it is one the installer test runs, or is marked as not tested.
+18. `docs/install.md` covers requirements, the sign-in settings and fallback, the certificate, installing, upgrading, backing up, restoring, renewing the certificate, removing and common problems. Every command in it is one the installer test runs, or is marked as not tested.
 19. The full check passes.
 
 ## Test plan
@@ -149,7 +160,7 @@ Written before each layer's code. Numbers are acceptance criteria.
 - More than one server, and SQL Server or PostgreSQL.
 - Upgrades that start by themselves.
 - Monitoring and alerts beyond the health address and Event Log.
-- New single sign-on settings. Plan 008 adds them; here the installer puts the sign-in mode and settings in the settings file, because the CMDB won't start without a mode.
+- Changes to how sign-in works. Plan 008 covers that.
 
 ## Risks and open questions
 
