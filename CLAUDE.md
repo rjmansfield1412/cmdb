@@ -16,7 +16,7 @@ Every change goes through the `pdca-*` skills in `.claude/skills`:
 1. `/pdca-plan <change>` writes `docs/pdca/<id>/plan.md` and waits for approval.
 2. `/pdca-do` implements it, tests first.
 3. `/pdca-check` runs `node scripts/check.mjs` (the same check CI runs) until green.
-4. `/pdca-act` has the `pdca-reviewer` agent review the diff, fixes findings, commits, and records lessons in `docs/pdca/LESSONS.md`.
+4. `/pdca-act` has the `pdca-reviewer` agent review the diff, and the `security-reviewer` agent too when the change could affect security, fixes findings, commits, and records lessons in `docs/pdca/LESSONS.md`.
 
 `/pdca-cycle <change>` runs all four. A git hook (`.githooks/pre-commit`) refuses Claude's commits unless what is staged is exactly what last passed the check. If `git config core.hooksPath` doesn't print `.githooks`, run `git config core.hooksPath .githooks` first. Never use `--no-verify`. Git skips the hook for clean merges, cherry-picks and reverts, so run the check after those.
 
@@ -122,7 +122,6 @@ Step 3 is plans 002 (API and search), 003 (users, audit log and API additions fo
 
 Tools to add later (Rob deferred these on 26 December 2026):
 
-- Before plan 008 (SSO and roles) is built: a security reviewer agent in `.claude/agents/`, for sign-in, permissions and input handling.
 - A browser walk-through skill in `.claude/skills/`, which runs the app and takes screenshots of each screen in light and dark.
 - The Microsoft Learn plugin, for current .NET and EF Core documentation. It is added to the owner's Claude account, not here.
 
