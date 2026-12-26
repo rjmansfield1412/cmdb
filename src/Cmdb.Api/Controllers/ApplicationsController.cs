@@ -19,6 +19,7 @@ public sealed class ApplicationsController(
     /// <param name="q">Free text over names, owners, descriptions, components, products and URLs. Every word must match; misspellings are tolerated.</param>
     /// <param name="zone">Zone ids; repeat for "any of".</param>
     /// <param name="environment">Environments with a placement or endpoint; repeat for "any of".</param>
+    /// <param name="owner">Ids of owning teams; repeat for "any of".</param>
     /// <param name="needsReview">True for only those that need a review, false for only those that don't.</param>
     /// <param name="sort">Name (default), Zone or Owner.</param>
     /// <param name="descending">Sort descending.</param>
@@ -30,13 +31,14 @@ public sealed class ApplicationsController(
         [FromQuery] string? q,
         [FromQuery] Guid[]? zone,
         [FromQuery] DeploymentEnvironment[]? environment,
+        [FromQuery] Guid[]? owner,
         [FromQuery] bool? needsReview,
         [FromQuery] ApplicationSortField sort = ApplicationSortField.Name,
         [FromQuery] bool descending = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = VirtualMachineSearchService.DefaultPageSize,
         CancellationToken cancellationToken = default) =>
-        search.SearchAsync(new ApplicationSearchQuery(q, zone, environment, needsReview, sort, descending, page, pageSize), cancellationToken);
+        search.SearchAsync(new ApplicationSearchQuery(q, zone, environment, owner, needsReview, sort, descending, page, pageSize), cancellationToken);
 
     [HttpGet("{id:guid}")]
     public Task<ApplicationDto> Get(Guid id, CancellationToken cancellationToken) => applications.GetAsync(id, cancellationToken);
@@ -91,7 +93,7 @@ public sealed class ApplicationsController(
     [HttpGet("{id:guid}/impact")]
     public Task<ApplicationImpactDto> Impact(Guid id, CancellationToken cancellationToken) => impact.GetApplicationImpactAsync(id, cancellationToken);
 
-    /// <summary>Changes to the application and everything in it, newest first.</summary>
+    /// <summary>Changes to the application and everything in it, newest first. Still answers after it is deleted.</summary>
     [HttpGet("{id:guid}/history")]
     public Task<AuditLogPage> History(Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = AuditLogService.DefaultPageSize, CancellationToken cancellationToken = default) =>
         auditLog.GetApplicationHistoryAsync(id, page, pageSize, cancellationToken);

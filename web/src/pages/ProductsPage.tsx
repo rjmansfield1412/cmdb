@@ -5,15 +5,20 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { createProduct, deleteProduct, updateProduct } from '../api/products'
 import { productTypeLabels, productTypes, type Product, type ProductInput, type ProductType } from '../api/types'
-import { productsKey, refreshInventory, useProducts } from '../app/queries'
+import { productsKey, refreshInventory, useProducts, useProductUsage } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataState } from '../components/DataState'
 import { FormDialog } from '../components/FormDialog'
 import { PageHeader } from '../components/PageHeader'
 import { RowActions } from '../components/RowActions'
+import { UsageWarning } from '../components/UsageWarning'
+import { needsYes } from '../lib/usage'
 
 const useStyles = makeStyles({ filter: { maxWidth: '240px', marginBottom: tokens.spacingVerticalM } })
+
+/** `yes` agrees to change what everything using the product shows; `checked` is set once Save has been tried. */
+type Editing = { product?: Product; input: ProductInput; yes: boolean; checked: boolean }
 
 const blank: ProductInput = { name: '', vendor: null, type: 'Application' }
 
@@ -24,7 +29,7 @@ export function ProductsPage() {
   const type = productTypes.find((t) => t === params.get('type'))
   const list = useProducts(type)
   const queryClient = useQueryClient()
-  const [editing, setEditing] = useState<{ product?: Product; input: ProductInput } | undefined>()
+  const [editing, setEditing] = useState<Editing | undefined>()
   const [deleting, setDeleting] = useState<Product | undefined>()
 
   // VM and application pages show these names too.
@@ -48,8 +53,10 @@ export function ProductsPage() {
 
   const open = (product?: Product) => {
     save.reset()
-    setEditing({ product, input: product ? { name: product.name, vendor: product.vendor, type: product.type } : { ...blank, type: type ?? blank.type } })
+    setEditing({ product, input: product ? { name: product.name, vendor: product.vendor, type: product.type } : { ...blank, type: type ?? blank.type }, yes: false, checked: false })
   }
+  const usage = useProductUsage(editing?.product?.id)
+  const shownChanges = editing?.product !== undefined && editing.input.name.trim() !== editing.product.name
   const set = (change: Partial<ProductInput>) => editing && setEditing({ ...editing, input: { ...editing.input, ...change } })
 
   return (
@@ -114,9 +121,16 @@ export function ProductsPage() {
         submitting={save.isPending}
         error={save.error}
         onCancel={() => setEditing(undefined)}
-        onSubmit={() => editing && save.mutate({ product: editing.product, input: editing.input })}
+        onSubmit={() => {
+          if (!editing) return
+          setEditing({ ...editing, checked: true })
+          if (editing.yes || !needsYes(usage, shownChanges)) save.mutate({ product: editing.product, input: editing.input })
+        }}
       >
         {editing && <ProductFields input={editing.input} onChange={set} />}
+        {editing?.product && (
+          <UsageWarning usage={usage} shownChanges={shownChanges} yes={editing.yes} onYes={(yes) => setEditing({ ...editing, yes })} checked={editing.checked} />
+        )}
       </FormDialog>
 
       <ConfirmDelete

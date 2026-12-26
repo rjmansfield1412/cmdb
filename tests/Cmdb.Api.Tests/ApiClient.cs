@@ -62,8 +62,11 @@ internal sealed class ApiClient(HttpClient http, string? username = "test-user")
     public async Task<string> CreateProductAsync(string? name = null, string type = "Database", string? vendor = "Vendor") =>
         Id(await PostAsync("/api/catalog/products", new { vendor, name = name ?? Unique("product"), type }));
 
-    public async Task<JsonElement> RegisterVmAsync(string name, string zoneId, string osId, string environment = "Production", string? owner = "Platform team") =>
-        await PostAsync("/api/virtual-machines", new { name, zoneId, environment, operatingSystemId = osId, operatingSystemBuild = "5.14.0-427.el9", owner, description = "Test VM" });
+    public async Task<string> CreateTeamAsync(string? name = null) =>
+        Id(await PostAsync("/api/catalog/teams", new { name = name ?? Unique("team") }));
+
+    public async Task<JsonElement> RegisterVmAsync(string name, string zoneId, string osId, string environment = "Production", string? ownerId = null) =>
+        await PostAsync("/api/virtual-machines", new { name, zoneId, environment, operatingSystemId = osId, operatingSystemBuild = "5.14.0-427.el9", ownerId, description = "Test VM" });
 
     public static string Id(JsonElement element) => element.GetProperty("id").GetString()!;
 }

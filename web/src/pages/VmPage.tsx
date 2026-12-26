@@ -1,4 +1,4 @@
-import { Button, Field, Input, makeStyles, MessageBar, MessageBarBody, MessageBarTitle, Text, Textarea, tokens } from '@fluentui/react-components'
+import { Button, Field, Input, makeStyles, Text, Textarea, tokens } from '@fluentui/react-components'
 import { ArrowLeftRegular, DeleteRegular } from '@fluentui/react-icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -12,18 +12,20 @@ import {
   renameVirtualMachine,
   updateVmDetails,
 } from '../api/virtualMachines'
-import { refreshInventory, useOperatingSystems, vmImpactQuery, vmQuery, vmsKey } from '../app/queries'
+import { refreshInventory, teamsKey, useOperatingSystems, useTeams, vmImpactQuery, vmQuery, vmsKey } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
-import { AppLink } from '../components/AppLink'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataState } from '../components/DataState'
+import { DeletedItem } from '../components/DeletedItem'
 import { EditableSection } from '../components/EditableSection'
 import { HistorySection } from '../components/HistorySection'
 import { ImpactWarning, VmImpactList } from '../components/Impact'
 import { PageHeader } from '../components/PageHeader'
 import { QuerySelect } from '../components/QuerySelect'
 import { Section } from '../components/Section'
+import { TeamPicker } from '../components/TeamPicker'
 import { afterDialogsClose } from '../lib/afterDialogsClose'
+import { ownerIdOf, pickedOwner } from '../lib/owner'
 import { orNull } from '../lib/words'
 import { EnvironmentSection } from './vm/EnvironmentSection'
 import { SoftwareSection } from './vm/SoftwareSection'
@@ -38,6 +40,8 @@ const useStyles = makeStyles({
 function Sections({ vm, onSaved }: { vm: VirtualMachine; onSaved: (vm: VirtualMachine) => Promise<void> }) {
   const styles = useStyles()
   const operatingSystems = useOperatingSystems()
+  const teams = useTeams()
+  const queryClient = useQueryClient()
   const save = async (request: Promise<VirtualMachine>) => onSaved(await request)
 
   return (
@@ -88,37 +92,29 @@ function Sections({ vm, onSaved }: { vm: VirtualMachine; onSaved: (vm: VirtualMa
         title="Owner and description"
         view={
           <div className={styles.stack}>
-            <Text>{vm.owner ?? <span className={styles.muted}>No owner</span>}</Text>
+            <Text>{vm.owner?.name ?? <span className={styles.muted}>No owner</span>}</Text>
             {vm.description && <Text className={styles.pre}>{vm.description}</Text>}
           </div>
         }
-        start={() => ({ owner: vm.owner ?? '', description: vm.description ?? '' })}
-        form={(value, setValue) => (
+        start={() => ({ owner: pickedOwner(vm.owner), description: vm.description ?? '' })}
+        form={(value, setValue, checked) => (
           <>
-            <Field label="Owner">
-              <Input value={value.owner} onChange={(_, d) => setValue({ ...value, owner: d.value })} />
-            </Field>
+            <TeamPicker value={value.owner} checked={checked} onChange={(owner) => setValue({ ...value, owner })} />
             <Field label="Description">
               <Textarea value={value.description} onChange={(_, d) => setValue({ ...value, description: d.value })} />
             </Field>
           </>
         )}
-        save={(value) => save(updateVmDetails(vm.id, orNull(value.owner), orNull(value.description)))}
+        valid={(value) => ownerIdOf(value.owner, teams.data) !== undefined}
+        save={(value) =>
+          save(updateVmDetails(vm.id, ownerIdOf(value.owner, teams.data) ?? null, orNull(value.description))).catch((error: unknown) => {
+            // The team may have been deleted since it was chosen.
+            void queryClient.invalidateQueries({ queryKey: teamsKey })
+            throw error
+          })
+        }
       />
     </div>
-  )
-}
-
-function Gone() {
-  return (
-    <MessageBar intent="warning">
-      <MessageBarBody>
-        <MessageBarTitle>This virtual machine no longer exists</MessageBarTitle>
-        It may have been deleted. The{' '}
-        <AppLink inline to="/audit?itemType=VirtualMachine">audit log</AppLink>{' '}
-        still shows its changes.
-      </MessageBarBody>
-    </MessageBar>
   )
 }
 
@@ -157,8 +153,10 @@ export function VmPage() {
   if (query.error instanceof ApiError && query.error.isNotFound) {
     return (
       <section>
-        <PageHeader title="Virtual machine" />
-        <Gone />
+        <Button appearance="subtle" icon={<ArrowLeftRegular />} onClick={back}>
+          Back
+        </Button>
+        <DeletedItem noun="virtual machine" itemType="VirtualMachine" queryKey={[...vmsKey, 'history', id]} load={(page, signal) => getVirtualMachineHistory(id, page, signal)} />
       </section>
     )
   }

@@ -10,7 +10,6 @@ namespace Cmdb.Domain.Inventory;
 /// </summary>
 public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
 {
-    public const int OwnerMaxLength = 200;
     public const int DescriptionMaxLength = 1000;
     public const int BuildMaxLength = 100;
 
@@ -40,7 +39,8 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
     /// <summary>This VM's own OS build number or kernel version, for example "20348.2849" or "5.14.0-427.el9".</summary>
     public string? OperatingSystemBuild { get; private set; }
 
-    public string? Owner { get; private set; }
+    /// <summary>The team responsible for the VM, if known.</summary>
+    public TeamId? OwnerId { get; private set; }
 
     public string? Description { get; private set; }
 
@@ -56,7 +56,7 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
         DeploymentEnvironment environment,
         OsCatalogEntryId operatingSystemId,
         string? operatingSystemBuild,
-        string? owner,
+        TeamId? ownerId,
         string? description)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -64,7 +64,7 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
         var vm = new VirtualMachine(VirtualMachineId.New(), name, Guard.Reference(availabilityZoneId, "Availability zone"));
         vm.ChangeEnvironment(environment);
         vm.ChangeOperatingSystem(operatingSystemId, operatingSystemBuild);
-        vm.UpdateDetails(owner, description);
+        vm.UpdateDetails(ownerId, description);
         return vm;
     }
 
@@ -82,11 +82,11 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
         OperatingSystemBuild = validBuild;
     }
 
-    public void UpdateDetails(string? owner, string? description)
+    public void UpdateDetails(TeamId? ownerId, string? description)
     {
-        var validOwner = Guard.Optional(owner, OwnerMaxLength, "Owner");
+        var validOwner = Guard.OptionalReference(ownerId, "Owner");
         var validDescription = Guard.Optional(description, DescriptionMaxLength, "Description");
-        Owner = validOwner;
+        OwnerId = validOwner;
         Description = validDescription;
     }
 
@@ -101,7 +101,7 @@ public sealed class VirtualMachine : AggregateRoot<VirtualMachineId>
     }
 
     /// <summary>Changes the version or install path of installed software. To swap products, uninstall and install.</summary>
-    public void UpdateSoftware(InstalledSoftwareId installedSoftwareId, ComponentVersion version, string? installPath)
+    public void UpdateSoftware(InstalledSoftwareId installedSoftwareId, SoftwareVersion version, string? installPath)
     {
         var installed = Find(installedSoftwareId);
         var valid = Inventory.InstalledSoftware.Validate(new SoftwareInstallation(installed.ProductId, version, installPath));

@@ -24,6 +24,7 @@ public sealed class ApplicationImpactService(
         var vm = await virtualMachines.GetByIdAsync(new VirtualMachineId(id), cancellationToken).ConfigureAwait(false)
             ?? throw new NotFoundException($"Virtual machine {id} does not exist.");
         var placed = await applications.ListPlacedOnAsync(vm.Id, cancellationToken).ConfigureAwait(false);
+        var others = await virtualMachines.ListOthersInAsync(vm.Environment, vm.Id, placed, cancellationToken).ConfigureAwait(false);
         var graph = await graphs.GetZoneGraphAsync(vm.AvailabilityZoneId, cancellationToken).ConfigureAwait(false);
 
         return new VirtualMachineImpactDto(
@@ -36,7 +37,7 @@ public sealed class ApplicationImpactService(
                     a.Components
                         .Where(c => c.Placements.Any(p => p.VirtualMachineId == vm.Id))
                         .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                        .Select(c => new PlacedComponentDto(c.Id.Value, c.Name, c.Type, c.Placements.Count(p => p.VirtualMachineId != vm.Id)))
+                        .Select(c => new PlacedComponentDto(c.Id.Value, c.Name, c.Type, c.Placements.Count(p => others.Contains(p.VirtualMachineId))))
                         .ToList()))
                 .ToList(),
             ImpactCalculator.Affected(graph, placed.Select(a => a.Id).ToList()));

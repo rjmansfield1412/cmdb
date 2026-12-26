@@ -15,6 +15,7 @@ public sealed class ApplicationPersistenceTests : IDisposable
     private readonly AvailabilityZone _eu = AvailabilityZone.Create(AvailabilityZoneName.Create("EU"), null);
     private readonly AvailabilityZone _us = AvailabilityZone.Create(AvailabilityZoneName.Create("US West"), null);
     private readonly ProductCatalogEntry _redis = ProductCatalogEntry.Create(new ProductDetails(null, "Redis", ProductType.Database));
+    private static readonly Team Owner = Team.Create(TeamName.Create("Apps team"), null);
     private readonly VirtualMachine _vm;
     private readonly InstalledSoftwareId _redisInstall;
 
@@ -22,16 +23,16 @@ public sealed class ApplicationPersistenceTests : IDisposable
     {
         var os = OsCatalogEntry.Create(new OsReleaseDetails(OsFamily.Linux, "Red Hat", "RHEL", null, "9", null, null));
         _vm = VirtualMachine.Register(MachineName.Create("vm-1"), _eu.Id, DeploymentEnvironment.Production, os.Id, null, null, null);
-        _redisInstall = _vm.InstallSoftware(new SoftwareInstallation(_redis.Id, ComponentVersion.Create("7.2"), null));
+        _redisInstall = _vm.InstallSoftware(new SoftwareInstallation(_redis.Id, SoftwareVersion.Create("7.2"), null));
         using var db = _database.NewContext();
-        db.AddRange(_eu, _us, os, _redis, _vm);
+        db.AddRange(Owner, _eu, _us, os, _redis, _vm);
         db.SaveChanges();
     }
 
     public void Dispose() => _database.Dispose();
 
     private static BusinessApplication New(string name, AvailabilityZone zone) =>
-        BusinessApplication.Create(ApplicationName.Create(name), zone.Id, "Apps team", "Tenant app");
+        BusinessApplication.Create(ApplicationName.Create(name), zone.Id, Owner.Id, "Tenant app");
 
     private static EndpointDetails Url(string url, Exposure exposure = Exposure.Internal) => new(EndpointUrl.Create(url), exposure, DeploymentEnvironment.Production, "Site");
 
@@ -71,7 +72,7 @@ public sealed class ApplicationPersistenceTests : IDisposable
 
         var loaded = await LoadAsync(app.Id);
 
-        Assert.Equal(("DTA", _eu.Id, "Apps team", "Tenant app"), (loaded.Name.Value, loaded.AvailabilityZoneId, loaded.Owner, loaded.Description));
+        Assert.Equal(("DTA", _eu.Id, (TeamId?)Owner.Id, "Tenant app"), (loaded.Name.Value, loaded.AvailabilityZoneId, loaded.OwnerId, loaded.Description));
         var component = Assert.Single(loaded.Components);
         Assert.Equal(("Cache", ComponentType.Cache, (ProductCatalogEntryId?)_redis.Id), (component.Name, component.Type, component.ProductId));
         Assert.Equal((_vm.Id, (InstalledSoftwareId?)_redisInstall), (component.Placements.Single().VirtualMachineId, component.Placements.Single().InstalledSoftwareId));
@@ -173,7 +174,7 @@ public sealed class ApplicationPersistenceTests : IDisposable
             var repository = new ApplicationRepository(db);
             var loaded = (await repository.ListPlacedOnAsync(_vm.Id)).Single();
             var vm = (await new VirtualMachineRepository(db).GetByIdAsync(_vm.Id))!;
-            loaded.LoseVirtualMachine(vm.Id, vm.Name, stamp);
+            loaded.LoseVirtualMachine(vm.Id, vm.Name, vm.Environment, new HashSet<VirtualMachineId>(), stamp);
             db.Remove(vm);
             loaded.LoseDependency(elastic.Id, elastic.Name, stamp);
             repository.Remove((await repository.GetByIdAsync(elastic.Id))!);
@@ -288,7 +289,7 @@ public sealed class ApplicationPersistenceTests : IDisposable
         await using (var db = _database.NewContext())
         {
             var loaded = (await new ApplicationRepository(db).ListPlacedOnAsync(_vm.Id)).Single();
-            loaded.LoseVirtualMachine(_vm.Id, _vm.Name, new ChangeStamp(DateTimeOffset.UnixEpoch, "Rob"));
+            loaded.LoseVirtualMachine(_vm.Id, _vm.Name, _vm.Environment, new HashSet<VirtualMachineId>(), new ChangeStamp(DateTimeOffset.UnixEpoch, "Rob"));
             db.Remove((await new VirtualMachineRepository(db).GetByIdAsync(_vm.Id))!);
             await db.SaveChangesAsync();
         }

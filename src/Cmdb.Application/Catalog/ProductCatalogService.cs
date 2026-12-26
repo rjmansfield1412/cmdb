@@ -8,6 +8,8 @@ namespace Cmdb.Application.Catalog;
 /// <summary>Use cases for the product catalogue.</summary>
 public sealed class ProductCatalogService(
     IProductCatalogRepository productCatalog,
+    IVirtualMachineRepository virtualMachines,
+    IApplicationRepository applications,
     CatalogRulesService catalogRules,
     InventoryRulesService inventoryRules,
     IUnitOfWork unitOfWork,
@@ -25,6 +27,15 @@ public sealed class ProductCatalogService(
 
     public async Task<ProductDto> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         ProductDto.From(await LoadAsync(id, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>How many VMs have the product installed, and how many applications have a component that uses it.</summary>
+    public async Task<CatalogUsageDto> GetUsageAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var entry = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        return new CatalogUsageDto(
+            await virtualMachines.CountWithProductAsync(entry.Id, cancellationToken).ConfigureAwait(false),
+            await applications.CountWithProductAsync(entry.Id, cancellationToken).ConfigureAwait(false));
+    }
 
     public async Task<ProductDto> CreateAsync(ProductInput input, CancellationToken cancellationToken = default)
     {
@@ -48,8 +59,9 @@ public sealed class ProductCatalogService(
         // Validates the details before the lookup, so bad input is a 400 rather than a confusing conflict.
         _ = ProductCatalogEntry.KeyFor(details);
         await catalogRules.EnsureProductIsUniqueAsync(details, entry.Id, cancellationToken).ConfigureAwait(false);
+        var before = entry.Name;
         entry.Revise(details);
-        Record(AuditAction.Updated, entry, "Edited");
+        Record(AuditAction.Updated, entry, AuditRecorder.EditSummary(before, entry.Name));
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ProductDto.From(entry);
     }

@@ -1,3 +1,5 @@
+using Cmdb.Application.Catalog;
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 
 namespace Cmdb.Application.Search;
@@ -15,6 +17,7 @@ public sealed record ApplicationSearchQuery(
     string? Q = null,
     IReadOnlyList<Guid>? Zones = null,
     IReadOnlyList<DeploymentEnvironment>? Environments = null,
+    IReadOnlyList<Guid>? Owners = null,
     bool? NeedsReview = null,
     ApplicationSortField Sort = ApplicationSortField.Name,
     bool Descending = false,
@@ -29,6 +32,7 @@ public sealed record ApplicationSearchCriteria(
     IReadOnlyList<IReadOnlyList<string>> Terms,
     IReadOnlyList<AvailabilityZoneId> Zones,
     IReadOnlyList<DeploymentEnvironment> Environments,
+    IReadOnlyList<TeamId> Owners,
     bool? NeedsReview,
     ApplicationSortField Sort,
     bool Descending,
@@ -41,7 +45,7 @@ public sealed record ApplicationSummaryDto(
     string Name,
     Guid ZoneId,
     string ZoneName,
-    string? Owner,
+    TeamReferenceDto? Owner,
     string? Description,
     int ComponentCount,
     bool NeedsReview);
@@ -77,6 +81,7 @@ public sealed class ApplicationSearchService(IApplicationSearch search, ISearchV
                 terms.Alternatives,
                 (query.Zones ?? []).Select(id => new AvailabilityZoneId(id)).ToList(),
                 query.Environments ?? [],
+                (query.Owners ?? []).Select(id => new TeamId(id)).ToList(),
                 query.NeedsReview,
                 query.Sort,
                 query.Descending,

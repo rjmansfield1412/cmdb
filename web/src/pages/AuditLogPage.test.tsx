@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AuditEntry } from '../api/types'
 import { fakeApi, problem } from '../test/fakeApi'
 import { currentLocation, renderApp } from '../test/renderApp'
-import { redis, referenceRoutes } from '../test/sampleData'
+import { platformTeam, redis, referenceRoutes } from '../test/sampleData'
 
 const ann = { id: 'a0000000-0000-0000-0000-000000000001', username: 'ann', displayName: 'Ann' }
 const rob = { id: 'a0000000-0000-0000-0000-000000000002', username: 'rob', displayName: 'Rob' }
@@ -38,6 +38,19 @@ describe('Audit log', () => {
 
     await user.selectOptions(screen.getByLabelText('Item type'), 'Application')
     await waitFor(() => expect(lastQuery(api).get('itemType')).toBe('Application'))
+  })
+
+  it('filters by teams and links to the team list', async () => {
+    const api = fakeApi({
+      ...referenceRoutes,
+      'GET /api/users': [rob],
+      'GET /api/audit': page([entry({ itemType: 'Team', itemId: platformTeam.id, itemName: 'Platform team', virtualMachineId: null })]),
+    })
+    const { user } = renderApp('/audit')
+    expect(await screen.findByRole('link', { name: 'Platform team' })).toHaveAttribute('href', '/teams')
+
+    await user.selectOptions(screen.getByLabelText('Item type'), 'Team')
+    await waitFor(() => expect(lastQuery(api).get('itemType')).toBe('Team'))
   })
 
   it('lists entries newest first with who, what and a link to the item', async () => {

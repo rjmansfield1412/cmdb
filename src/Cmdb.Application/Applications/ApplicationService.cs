@@ -1,5 +1,6 @@
 using Cmdb.Application.Audit;
 using Cmdb.Domain.Audit;
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 
 namespace Cmdb.Application.Applications;
@@ -12,6 +13,7 @@ public sealed class ApplicationService(
     IApplicationRepository applications,
     IVirtualMachineRepository virtualMachines,
     ApplicationRulesService rules,
+    InventoryRulesService inventoryRules,
     ApplicationReader reader,
     AffectedApplications affected,
     IUnitOfWork unitOfWork,
@@ -23,10 +25,11 @@ public sealed class ApplicationService(
     public async Task<ApplicationDto> CreateAsync(CreateApplicationInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var application = BusinessApplication.Create(ApplicationName.Create(input.Name), new AvailabilityZoneId(input.ZoneId), input.Owner, input.Description);
+        var application = BusinessApplication.Create(ApplicationName.Create(input.Name), new AvailabilityZoneId(input.ZoneId), Owner(input.OwnerId), input.Description);
 
         await rules.EnsureZoneExistsAsync(application.AvailabilityZoneId, cancellationToken).ConfigureAwait(false);
         await rules.EnsureNameIsAvailableAsync(application.AvailabilityZoneId, application.Name, null, cancellationToken).ConfigureAwait(false);
+        await inventoryRules.EnsureOwnerExistsAsync(application.OwnerId, cancellationToken).ConfigureAwait(false);
         applications.Add(application);
         return await SaveAsync(application, AuditAction.Created, "Created", cancellationToken).ConfigureAwait(false);
     }
@@ -46,7 +49,8 @@ public sealed class ApplicationService(
     {
         ArgumentNullException.ThrowIfNull(input);
         var application = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
-        application.UpdateDetails(input.Owner, input.Description);
+        application.UpdateDetails(Owner(input.OwnerId), input.Description);
+        await inventoryRules.EnsureOwnerExistsAsync(application.OwnerId, cancellationToken).ConfigureAwait(false);
         return await SaveAsync(application, "Owner and description changed", cancellationToken).ConfigureAwait(false);
     }
 
@@ -221,6 +225,8 @@ public sealed class ApplicationService(
 
     private async Task<string> ApplicationNameAsync(BusinessApplicationId id, CancellationToken cancellationToken) =>
         (await applications.GetByIdAsync(id, cancellationToken).ConfigureAwait(false))?.Name.Value ?? id.ToString();
+
+    private static TeamId? Owner(Guid? id) => id is { } value ? new TeamId(value) : null;
 
     private static InstalledSoftwareId? SoftwareId(Guid? id) => id is { } value ? new InstalledSoftwareId(value) : null;
 

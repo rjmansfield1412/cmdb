@@ -1,3 +1,4 @@
+using Cmdb.Application.Catalog;
 using Cmdb.Application.VirtualMachines;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
@@ -9,6 +10,7 @@ public sealed class ApplicationReader(
     IVirtualMachineRepository virtualMachines,
     IAvailabilityZoneRepository zones,
     IProductCatalogRepository productCatalog,
+    ITeamRepository teams,
     IApplicationGraphQuery graphs)
 {
     public async Task<ApplicationDto> ReadAsync(BusinessApplication application, CancellationToken cancellationToken = default)
@@ -26,7 +28,7 @@ public sealed class ApplicationReader(
             application.Id.Value,
             application.Name.Value,
             new ZoneReferenceDto(application.AvailabilityZoneId.Value, zone?.Name.Value ?? application.AvailabilityZoneId.ToString()),
-            application.Owner,
+            await TeamReferenceDto.ReadAsync(teams, application.OwnerId, cancellationToken).ConfigureAwait(false),
             application.Description,
             application.Components
                 .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)

@@ -12,29 +12,35 @@ const useStyles = makeStyles({
 /**
  * One part of a page that is edited and saved on its own. `start` makes the form's starting value from the
  * saved data; `save` sends it and resolves once the API has accepted it. Cancel waits for a save in progress, because
- * the change may already have been made.
+ * the change may already have been made. With `valid`, Save does nothing while it says no, and `form` is told (`checked`)
+ * so it can point out what is wrong.
  */
 export function EditableSection<T>({
   title,
   view,
   start,
   form,
+  valid = () => true,
   save,
 }: {
   title: string
   view: ReactNode
   start: () => T
-  form: (value: T, setValue: (value: T) => void) => ReactNode
+  form: (value: T, setValue: (value: T) => void, checked: boolean) => ReactNode
+  valid?: (value: T) => boolean
   save: (value: T) => Promise<unknown>
 }) {
   const styles = useStyles()
   const [value, setValue] = useState<T | undefined>()
+  const [checked, setChecked] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>()
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (value === undefined || saving) return
+    setChecked(true)
+    if (!valid(value)) return
     setSaving(true)
     setError(undefined)
     try {
@@ -52,7 +58,10 @@ export function EditableSection<T>({
       title={title}
       action={
         value === undefined && (
-          <Button size="small" appearance="subtle" icon={<EditRegular />} aria-label={`Edit ${title.toLocaleLowerCase()}`} onClick={() => setValue(start())}>
+          <Button size="small" appearance="subtle" icon={<EditRegular />} aria-label={`Edit ${title.toLocaleLowerCase()}`} onClick={() => {
+              setChecked(false)
+              setValue(start())
+            }}>
             Edit
           </Button>
         )
@@ -62,7 +71,7 @@ export function EditableSection<T>({
         view
       ) : (
         <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
-          {form(value, setValue)}
+          {form(value, setValue, checked)}
           {error !== undefined && <ErrorMessage error={error} title="Not saved" />}
           <div className={styles.actions}>
             <Button type="submit" appearance="primary" size="small" disabledFocusable={saving}>

@@ -8,6 +8,7 @@ namespace Cmdb.Application.Catalog;
 /// <summary>Use cases for the OS catalogue.</summary>
 public sealed class OsCatalogService(
     IOsCatalogRepository osCatalog,
+    IVirtualMachineRepository virtualMachines,
     CatalogRulesService catalogRules,
     InventoryRulesService inventoryRules,
     IUnitOfWork unitOfWork,
@@ -21,6 +22,13 @@ public sealed class OsCatalogService(
 
     public async Task<OsEntryDto> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         OsEntryDto.From(await LoadAsync(id, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>How many VMs run this OS. Applications refer to an OS only through their VMs.</summary>
+    public async Task<CatalogUsageDto> GetUsageAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var entry = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        return new CatalogUsageDto(await virtualMachines.CountRunningOsAsync(entry.Id, cancellationToken).ConfigureAwait(false), 0);
+    }
 
     public async Task<OsEntryDto> CreateAsync(OsEntryInput input, CancellationToken cancellationToken = default)
     {
@@ -44,8 +52,9 @@ public sealed class OsCatalogService(
         // Validates the details before the lookup, so bad input is a 400 rather than a confusing conflict.
         _ = OsCatalogEntry.KeyFor(details);
         await catalogRules.EnsureOsEntryIsUniqueAsync(details, entry.Id, cancellationToken).ConfigureAwait(false);
+        var before = entry.DisplayName;
         entry.Revise(details);
-        Record(AuditAction.Updated, entry, "Edited");
+        Record(AuditAction.Updated, entry, AuditRecorder.EditSummary(before, entry.DisplayName));
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return OsEntryDto.From(entry);
     }

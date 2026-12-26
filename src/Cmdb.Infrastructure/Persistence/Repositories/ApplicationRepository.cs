@@ -58,6 +58,9 @@ internal sealed class ApplicationRepository(CmdbDbContext db) : IApplicationRepo
     public Task<int> CountWithProductAsync(ProductCatalogEntryId productId, CancellationToken cancellationToken = default) =>
         db.Applications.CountAsync(a => a.Components.Any(c => c.ProductId == productId), cancellationToken);
 
+    public Task<int> CountOwnedByAsync(TeamId teamId, CancellationToken cancellationToken = default) =>
+        db.Applications.CountAsync(a => a.OwnerId == teamId, cancellationToken);
+
     public void Add(BusinessApplication application) => db.Applications.Add(application);
 
     public void Remove(BusinessApplication application) => db.Applications.Remove(application);

@@ -7,9 +7,10 @@ namespace Cmdb.Domain.Tests.Inventory;
 public class BusinessApplicationTests
 {
     private static readonly ChangeStamp Now = new(new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.Zero), "Rob");
+    private static readonly TeamId Owner = TeamId.New();
 
     private static BusinessApplication Dta() =>
-        BusinessApplication.Create(ApplicationName.Create("DTA"), AvailabilityZoneId.New(), "Apps team", "Tenant app");
+        BusinessApplication.Create(ApplicationName.Create("DTA"), AvailabilityZoneId.New(), Owner, "Tenant app");
 
     private static EndpointDetails Url(string url, Exposure exposure = Exposure.Internal, DeploymentEnvironment environment = DeploymentEnvironment.Production, string? site = null) =>
         new(EndpointUrl.Create(url), exposure, environment, site);
@@ -26,9 +27,22 @@ public class BusinessApplicationTests
     public void Create_requires_a_zone_and_keeps_its_details()
     {
         var app = Dta();
-        Assert.Equal(("DTA", "Apps team", "Tenant app"), (app.Name.Value, app.Owner, app.Description));
+        Assert.Equal(("DTA", (TeamId?)Owner, "Tenant app"), (app.Name.Value, app.OwnerId, app.Description));
         Assert.False(app.NeedsReview);
         Assert.Throws<DomainException>(() => BusinessApplication.Create(ApplicationName.Create("DTA"), default, null, null));
+    }
+
+    [Fact]
+    public void The_owner_can_be_changed_or_cleared()
+    {
+        var app = Dta();
+        var other = TeamId.New();
+
+        app.UpdateDetails(other, null);
+        Assert.Equal(other, app.OwnerId);
+        app.UpdateDetails(null, null);
+        Assert.Null(app.OwnerId);
+        Assert.Throws<DomainException>(() => app.UpdateDetails(default(TeamId), null));
     }
 
     [Fact]
@@ -114,7 +128,7 @@ public class BusinessApplicationTests
     }
 
     [Fact]
-    public void Losing_a_vm_removes_its_placements_and_says_what_each_component_lost()
+    public void Losing_a_vm_removes_its_placements_and_says_which_components_have_none_left_in_its_environment()
     {
         var app = Dta();
         var gone = VirtualMachineId.New();
@@ -125,13 +139,69 @@ public class BusinessApplicationTests
         app.PlaceComponent(web, stays, null);
         app.PlaceComponent(database, gone, null);
 
-        app.LoseVirtualMachine(gone, MachineName.Create("vm-db01"), Now);
+        app.LoseVirtualMachine(gone, MachineName.Create("vm-db01"), DeploymentEnvironment.Production, new HashSet<VirtualMachineId> { stays }, Now);
 
         Assert.True(app.NeedsReview);
         var reason = Assert.Single(app.ReviewReasons);
-        Assert.Equal("vm-db01 was deleted. Database lost its only placement. Web lost a placement.", reason.What);
+        Assert.Equal("vm-db01 was deleted. Database has no VMs left in Production. Web lost a placement.", reason.What);
         Assert.Equal((Now.At, "Rob"), (reason.At, reason.By));
         Assert.Equal([stays], app.Components.SelectMany(c => c.Placements).Select(p => p.VirtualMachineId));
+    }
+
+    [Fact]
+    public void A_component_still_running_elsewhere_has_nothing_left_in_the_lost_environment()
+    {
+        var app = Dta();
+        var (production, test) = (VirtualMachineId.New(), VirtualMachineId.New());
+        var web = app.AddComponent("Web", ComponentType.Web, null);
+        app.PlaceComponent(web, production, null);
+        app.PlaceComponent(web, test, null);
+
+        app.LoseVirtualMachine(production, MachineName.Create("vm-web01"), DeploymentEnvironment.Production, new HashSet<VirtualMachineId>(), Now);
+
+        Assert.Equal("vm-web01 was deleted. Web has no VMs left in Production.", Assert.Single(app.ReviewReasons).What);
+    }
+
+    [Fact]
+    public void Components_with_nothing_left_are_named_before_the_others()
+    {
+        var app = Dta();
+        var (gone, stays) = (VirtualMachineId.New(), VirtualMachineId.New());
+        foreach (var name in new[] { "A", "B", "C", "D" })
+        {
+            var component = app.AddComponent(name, ComponentType.Other, null);
+            app.PlaceComponent(component, gone, null);
+            if (name != "D")
+            {
+                app.PlaceComponent(component, stays, null);
+            }
+        }
+
+        app.LoseVirtualMachine(gone, MachineName.Create("vm-1"), DeploymentEnvironment.Test, new HashSet<VirtualMachineId> { stays }, Now);
+
+        Assert.Equal("vm-1 was deleted. D has no VMs left in Test. A lost a placement. B lost a placement. 1 more component lost a placement.", Assert.Single(app.ReviewReasons).What);
+    }
+
+    [Theory]
+    [InlineData(4, 0, "A has no VMs left in Test. B has no VMs left in Test. C has no VMs left in Test. 1 more component has no VMs left in Test.")]
+    [InlineData(5, 2, "A has no VMs left in Test. B has no VMs left in Test. C has no VMs left in Test. 2 more components have no VMs left in Test. 2 more components lost a placement.")]
+    public void Unnamed_components_with_nothing_left_are_counted_as_such(int gone, int stillRunning, string expected)
+    {
+        var app = Dta();
+        var (lost, stays) = (VirtualMachineId.New(), VirtualMachineId.New());
+        for (var i = 0; i < gone + stillRunning; i++)
+        {
+            var component = app.AddComponent(((char)('A' + i)).ToString(), ComponentType.Other, null);
+            app.PlaceComponent(component, lost, null);
+            if (i >= gone)
+            {
+                app.PlaceComponent(component, stays, null);
+            }
+        }
+
+        app.LoseVirtualMachine(lost, MachineName.Create("vm-1"), DeploymentEnvironment.Test, new HashSet<VirtualMachineId> { stays }, Now);
+
+        Assert.Equal($"vm-1 was deleted. {expected}", Assert.Single(app.ReviewReasons).What);
     }
 
     [Fact]
@@ -141,10 +211,30 @@ public class BusinessApplicationTests
         var vm = VirtualMachineId.New();
         app.PlaceComponent(app.AddComponent("Web", ComponentType.Web, null), vm, null);
 
-        app.NoteEnvironmentChange(vm, MachineName.Create("vm-01"), DeploymentEnvironment.Staging, DeploymentEnvironment.Production, Now);
+        app.NoteEnvironmentChange(vm, MachineName.Create("vm-01"), DeploymentEnvironment.Staging, DeploymentEnvironment.Production, new HashSet<VirtualMachineId>(), Now);
 
-        Assert.Equal("vm-01 moved from Staging to Production. It runs Web.", Assert.Single(app.ReviewReasons).What);
+        Assert.Equal("vm-01 moved from Staging to Production. It runs Web. Web has no VMs left in Staging.", Assert.Single(app.ReviewReasons).What);
         Assert.Single(app.Components.Single().Placements);
+    }
+
+    [Fact]
+    public void A_vm_changing_environment_names_only_the_components_with_nothing_left_behind()
+    {
+        var app = Dta();
+        var (moved, stays) = (VirtualMachineId.New(), VirtualMachineId.New());
+        foreach (var name in new[] { "Api", "Cache", "Web" })
+        {
+            var component = app.AddComponent(name, ComponentType.Other, null);
+            app.PlaceComponent(component, moved, null);
+            if (name == "Web")
+            {
+                app.PlaceComponent(component, stays, null);
+            }
+        }
+
+        app.NoteEnvironmentChange(moved, MachineName.Create("vm-01"), DeploymentEnvironment.Staging, DeploymentEnvironment.Production, new HashSet<VirtualMachineId> { stays }, Now);
+
+        Assert.Equal("vm-01 moved from Staging to Production. It runs Api, Cache, Web. Api, Cache have no VMs left in Staging.", Assert.Single(app.ReviewReasons).What);
     }
 
     [Fact]
@@ -180,8 +270,8 @@ public class BusinessApplicationTests
         var app = Dta();
         app.PlaceComponent(app.AddComponent("Web", ComponentType.Web, null), VirtualMachineId.New(), null);
 
-        app.LoseVirtualMachine(VirtualMachineId.New(), MachineName.Create("x"), Now);
-        app.NoteEnvironmentChange(VirtualMachineId.New(), MachineName.Create("x"), DeploymentEnvironment.Test, DeploymentEnvironment.Staging, Now);
+        app.LoseVirtualMachine(VirtualMachineId.New(), MachineName.Create("x"), DeploymentEnvironment.Test, new HashSet<VirtualMachineId>(), Now);
+        app.NoteEnvironmentChange(VirtualMachineId.New(), MachineName.Create("x"), DeploymentEnvironment.Test, DeploymentEnvironment.Staging, new HashSet<VirtualMachineId>(), Now);
         app.LoseSoftware(InstalledSoftwareId.New(), "x", MachineName.Create("x"), Now);
         app.LoseDependency(BusinessApplicationId.New(), ApplicationName.Create("x"), Now);
 
@@ -218,9 +308,9 @@ public class BusinessApplicationTests
         }
 
         var name = MachineName.Create(new string('v', MachineName.MaxLength));
-        app.NoteEnvironmentChange(vm, name, DeploymentEnvironment.Development, DeploymentEnvironment.Production, Now);
+        app.NoteEnvironmentChange(vm, name, DeploymentEnvironment.Development, DeploymentEnvironment.Production, new HashSet<VirtualMachineId>(), Now);
         app.LoseSoftware(software, new string('s', 265), name, Now);
-        app.LoseVirtualMachine(vm, name, Now);
+        app.LoseVirtualMachine(vm, name, DeploymentEnvironment.Development, new HashSet<VirtualMachineId>(), Now);
 
         Assert.Equal(3, app.ReviewReasons.Count);
         Assert.All(app.ReviewReasons, r => Assert.Contains("6 more", r.What, StringComparison.Ordinal));

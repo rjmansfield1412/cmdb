@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and sign in with any username. Passwords are not checked yet, and the password you type is never sent. The VM list is the first screen; the menu leads to applications, zones, operating systems, products and the audit log.
+Open http://localhost:5173 and sign in with any username. Passwords are not checked yet, and the password you type is never sent. The VM list is the first screen; the menu leads to applications, zones, operating systems, products, teams and the audit log.
 
 ## Check everything
 
@@ -47,6 +47,7 @@ src/
 tests/                  xUnit tests per layer, including architecture tests
 web/                    React + TypeScript front end
 plugins/pdca/           Claude Code PDCA plugin (skills, reviewer agent, commit gate hook)
+docs/adr/               Architecture decisions and why they were made
 docs/pdca/              One folder per change: plan, check results and review; LESSONS.md
 scripts/                check.mjs (the green/red gate) and helpers
 ```

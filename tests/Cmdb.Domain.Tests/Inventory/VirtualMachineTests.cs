@@ -11,15 +11,16 @@ public class VirtualMachineTests
     private static readonly ProductCatalogEntryId Tomcat = ProductCatalogEntryId.New();
 
     private static SoftwareInstallation Install(ProductCatalogEntryId product, string version, string? path = null) =>
-        new(product, ComponentVersion.Create(version), path);
+        new(product, SoftwareVersion.Create(version), path);
 
     [Fact]
     public void Register_sets_details()
     {
         var zone = AvailabilityZoneId.New();
         var os = OsCatalogEntryId.New();
+        var owner = TeamId.New();
 
-        var vm = NewVm(zone: zone, os: os, environment: DeploymentEnvironment.Staging);
+        var vm = NewVm(zone: zone, os: os, owner: owner, environment: DeploymentEnvironment.Staging);
 
         Assert.NotEqual(Guid.Empty, vm.Id.Value);
         Assert.Equal("web-01", vm.Name.Value);
@@ -27,7 +28,7 @@ public class VirtualMachineTests
         Assert.Equal(DeploymentEnvironment.Staging, vm.Environment);
         Assert.Equal(os, vm.OperatingSystemId);
         Assert.Equal("20348.2849", vm.OperatingSystemBuild);
-        Assert.Equal(("Platform team", "Public web server"), (vm.Owner, vm.Description));
+        Assert.Equal(((TeamId?)owner, "Public web server"), (vm.OwnerId, vm.Description));
         Assert.Empty(vm.InstalledSoftware);
     }
 
@@ -48,12 +49,12 @@ public class VirtualMachineTests
     [Fact]
     public void Optional_text_is_trimmed_blank_becomes_null_and_length_is_limited()
     {
-        var vm = VirtualMachine.Register(MachineName.Create("x"), AvailabilityZoneId.New(), DeploymentEnvironment.Development, OsCatalogEntryId.New(), " ", "", null);
+        var vm = VirtualMachine.Register(MachineName.Create("x"), AvailabilityZoneId.New(), DeploymentEnvironment.Development, OsCatalogEntryId.New(), " ", null, " ");
 
         Assert.Null(vm.OperatingSystemBuild);
-        Assert.Null(vm.Owner);
+        Assert.Null(vm.OwnerId);
         Assert.Null(vm.Description);
-        Assert.Throws<DomainException>(() => vm.UpdateDetails(new string('o', 201), null));
+        Assert.Throws<DomainException>(() => vm.UpdateDetails(null, new string('d', 1001)));
         Assert.Throws<DomainException>(() => vm.ChangeOperatingSystem(OsCatalogEntryId.New(), new string('b', 101)));
     }
 
@@ -67,13 +68,25 @@ public class VirtualMachineTests
         vm.Rename(MachineName.Create("web-02"));
         vm.ChangeEnvironment(DeploymentEnvironment.Test);
         vm.ChangeOperatingSystem(os, " 5.14.0-427.el9 ");
-        vm.UpdateDetails("QA", "Staging box");
+        var owner = TeamId.New();
+        vm.UpdateDetails(owner, "Staging box");
 
         Assert.Equal("web-02", vm.Name.Value);
         Assert.Equal(zone, vm.AvailabilityZoneId);
         Assert.Equal(DeploymentEnvironment.Test, vm.Environment);
         Assert.Equal((os, "5.14.0-427.el9"), (vm.OperatingSystemId, vm.OperatingSystemBuild));
-        Assert.Equal(("QA", "Staging box"), (vm.Owner, vm.Description));
+        Assert.Equal(((TeamId?)owner, "Staging box"), (vm.OwnerId, vm.Description));
+    }
+
+    [Fact]
+    public void The_owner_can_be_cleared_but_not_left_blank_by_mistake()
+    {
+        var vm = NewVm(owner: TeamId.New());
+
+        Assert.Throws<DomainException>(() => vm.UpdateDetails(default(TeamId), null));
+        Assert.NotNull(vm.OwnerId);
+        vm.UpdateDetails(null, null);
+        Assert.Null(vm.OwnerId);
     }
 
     [Fact]
@@ -119,12 +132,12 @@ public class VirtualMachineTests
         var old = vm.InstallSoftware(Install(Tomcat, "9.0"));
         var newer = vm.InstallSoftware(Install(Tomcat, "10.1"));
 
-        vm.UpdateSoftware(newer, ComponentVersion.Create("10.1"), "/opt/tomcat"); // same version, new path: fine
-        vm.UpdateSoftware(old, ComponentVersion.Create("9.0.98"), null);
+        vm.UpdateSoftware(newer, SoftwareVersion.Create("10.1"), "/opt/tomcat"); // same version, new path: fine
+        vm.UpdateSoftware(old, SoftwareVersion.Create("9.0.98"), null);
 
         Assert.Equal("9.0.98", vm.InstalledSoftware.Single(s => s.Id == old).Version.Value);
         Assert.Equal("/opt/tomcat", vm.InstalledSoftware.Single(s => s.Id == newer).InstallPath);
-        Assert.Throws<DomainException>(() => vm.UpdateSoftware(old, ComponentVersion.Create("10.1"), null));
+        Assert.Throws<DomainException>(() => vm.UpdateSoftware(old, SoftwareVersion.Create("10.1"), null));
         Assert.Equal(Tomcat, vm.InstalledSoftware.Single(s => s.Id == old).ProductId);
     }
 
@@ -145,7 +158,7 @@ public class VirtualMachineTests
         var vm = NewVm();
 
         Assert.Throws<DomainException>(() => vm.UninstallSoftware(InstalledSoftwareId.New()));
-        Assert.Throws<DomainException>(() => vm.UpdateSoftware(InstalledSoftwareId.New(), ComponentVersion.Create("10.0"), null));
+        Assert.Throws<DomainException>(() => vm.UpdateSoftware(InstalledSoftwareId.New(), SoftwareVersion.Create("10.0"), null));
     }
 
     [Fact]

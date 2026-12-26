@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { createOperatingSystem, deleteOperatingSystem, updateOperatingSystem } from '../api/operatingSystems'
 import { osFamilies, type OsEntry, type OsEntryInput, type OsFamily } from '../api/types'
-import { operatingSystemsKey, vmsKey, useOperatingSystems } from '../app/queries'
+import { operatingSystemsKey, vmsKey, useOperatingSystems, useOperatingSystemUsage } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataState } from '../components/DataState'
@@ -12,6 +12,11 @@ import { FormDialog } from '../components/FormDialog'
 import { PageHeader } from '../components/PageHeader'
 import { ReturnLink } from '../components/ReturnLink'
 import { RowActions } from '../components/RowActions'
+import { UsageWarning } from '../components/UsageWarning'
+import { needsYes } from '../lib/usage'
+
+/** `yes` agrees to change what everything using the release shows; `checked` is set once Save has been tried. */
+type Editing = { os?: OsEntry; input: OsEntryInput; yes: boolean; checked: boolean }
 
 const blank: OsEntryInput = { family: 'Linux', vendor: '', name: '', edition: null, majorVersion: '', minorVersion: null, eolDate: null }
 
@@ -31,7 +36,7 @@ export function OperatingSystemsPage() {
   usePageTitle('Operating systems')
   const list = useOperatingSystems()
   const queryClient = useQueryClient()
-  const [editing, setEditing] = useState<{ os?: OsEntry; input: OsEntryInput } | undefined>()
+  const [editing, setEditing] = useState<Editing | undefined>()
   const [deleting, setDeleting] = useState<OsEntry | undefined>()
 
   // VM rows and pages show these names too.
@@ -54,8 +59,12 @@ export function OperatingSystemsPage() {
 
   const open = (os?: OsEntry) => {
     save.reset()
-    setEditing({ os, input: os ? toInput(os) : blank })
+    setEditing({ os, input: os ? toInput(os) : blank, yes: false, checked: false })
   }
+  const usage = useOperatingSystemUsage(editing?.os?.id)
+  const shownChanges =
+    editing?.os !== undefined &&
+    (['name', 'edition', 'majorVersion', 'minorVersion'] as const).some((key) => (editing.input[key] ?? '').trim() !== (editing.os?.[key] ?? ''))
   const set = (change: Partial<OsEntryInput>) => editing && setEditing({ ...editing, input: { ...editing.input, ...change } })
   const text = (key: 'vendor' | 'name' | 'majorVersion', label: string) =>
     editing && (
@@ -129,7 +138,11 @@ export function OperatingSystemsPage() {
         submitting={save.isPending}
         error={save.error}
         onCancel={() => setEditing(undefined)}
-        onSubmit={() => editing && save.mutate({ os: editing.os, input: editing.input })}
+        onSubmit={() => {
+          if (!editing) return
+          setEditing({ ...editing, checked: true })
+          if (editing.yes || !needsYes(usage, shownChanges)) save.mutate({ os: editing.os, input: editing.input })
+        }}
       >
         {editing && (
           <>
@@ -150,6 +163,16 @@ export function OperatingSystemsPage() {
           <Field label="End of life">
             <Input type="date" value={editing.input.eolDate ?? ''} onChange={(_, d) => set({ eolDate: d.value || null })} />
           </Field>
+          {editing.os && (
+            <UsageWarning
+              usage={usage}
+              shownChanges={shownChanges}
+              advice="To record an upgrade, change the operating system on the VM's own page instead."
+              yes={editing.yes}
+              onYes={(yes) => setEditing({ ...editing, yes })}
+              checked={editing.checked}
+            />
+          )}
           </>
         )}
       </FormDialog>

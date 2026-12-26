@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilityZoneRepository, AvailabilityZoneRepository>();
         services.AddScoped<IOsCatalogRepository, OsCatalogRepository>();
         services.AddScoped<IProductCatalogRepository, ProductCatalogRepository>();
+        services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<InventoryRulesService>();
         services.AddScoped<ApplicationRulesService>();

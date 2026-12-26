@@ -1,7 +1,8 @@
 import { hashKey, queryOptions, useQuery, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { getApplication, getApplicationImpact } from '../api/applications'
-import { listOperatingSystems } from '../api/operatingSystems'
-import { listProducts } from '../api/products'
+import { getOperatingSystemUsage, listOperatingSystems } from '../api/operatingSystems'
+import { getProductUsage, listProducts } from '../api/products'
+import { listTeams } from '../api/teams'
 import type { ProductType } from '../api/types'
 import { listUsers } from '../api/users'
 import { getVirtualMachine, getVirtualMachineImpact } from '../api/virtualMachines'
@@ -12,6 +13,7 @@ import { listZones } from '../api/zones'
 export const zonesKey = ['zones'] as const
 export const operatingSystemsKey = ['operating-systems'] as const
 export const productsKey = ['products'] as const
+export const teamsKey = ['teams'] as const
 /** Everything that reads VMs: search results, VM pages, impact, counts and history. */
 export const vmsKey = ['vms'] as const
 /** Everything that reads applications: search results, application pages, impact, counts and history. */
@@ -25,6 +27,17 @@ export const useOperatingSystems = () =>
 
 export const useProducts = (type?: ProductType) =>
   useQuery({ queryKey: [...productsKey, type ?? 'all'], queryFn: ({ signal }) => listProducts(type, signal) })
+
+// Read again by each page: a form trusts only teams that are in the list.
+export const useTeams = () => useQuery({ queryKey: teamsKey, queryFn: ({ signal }) => listTeams(signal), staleTime: 0 })
+
+// What uses a catalogue entry, read while it is being edited. Without an id (a new entry) nothing is asked.
+// Read again each time, however recent the last answer: a count of nothing would skip the question.
+export const useOperatingSystemUsage = (id: string | undefined) =>
+  useQuery({ queryKey: [...vmsKey, 'usage', id], queryFn: ({ signal }) => getOperatingSystemUsage(id!, signal), enabled: id !== undefined, staleTime: 0 })
+
+export const useProductUsage = (id: string | undefined) =>
+  useQuery({ queryKey: [...vmsKey, 'usage', id], queryFn: ({ signal }) => getProductUsage(id!, signal), enabled: id !== undefined, staleTime: 0 })
 
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: ({ signal }) => listUsers(signal) })
 

@@ -45,7 +45,7 @@ describe('Application page', () => {
     const api = fakeApi(routes({
       'GET /api/applications/:id': () => current,
       'PUT /api/applications/:id/name': (r) => (current = { ...current, ...(r.body as object) }),
-      'PUT /api/applications/:id/details': (r) => (current = { ...current, ...(r.body as object) }),
+      'PUT /api/applications/:id/details': () => (current = { ...current, owner: null }),
     }))
     const { user } = renderApp(page)
     await opened()
@@ -60,12 +60,12 @@ describe('Application page', () => {
     await within(section('Owner and description')).findByText('No owner')
 
     expect(api.callsTo('PUT /api/applications/:id/name')[0].body).toEqual({ name: 'DTA 2' })
-    expect(api.callsTo('PUT /api/applications/:id/details')[0].body).toEqual({ owner: null, description: 'Tenant app' })
+    expect(api.callsTo('PUT /api/applications/:id/details')[0].body).toEqual({ ownerId: null, description: 'Tenant app' })
   })
 
   it('lists every review reason and clears exactly those shown', async () => {
     const reasons = [
-      { id: 'r1', at: '2026-12-21T10:00:00Z', by: 'Rob', what: 'vm-db01 was deleted. Database lost its only placement.' },
+      { id: 'r1', at: '2026-12-21T10:00:00Z', by: 'Rob', what: 'vm-db01 was deleted. Database has no VMs left in Production.' },
       { id: 'r2', at: '2026-12-21T11:00:00Z', by: 'Ann', what: 'Search platform was deleted.' },
     ]
     let current = application({ needsReview: true, reviewReasons: reasons })
@@ -78,7 +78,7 @@ describe('Application page', () => {
 
     const banner = section('Needs review')
     expect(within(banner).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
-      expect.stringMatching(/vm-db01 was deleted. Database lost its only placement\..*Rob/),
+      expect.stringMatching(/vm-db01 was deleted. Database has no VMs left in Production\..*Rob/),
       expect.stringMatching(/Search platform was deleted\..*Ann/),
     ])
     await user.click(within(banner).getByRole('button', { name: 'Mark as reviewed' }))
@@ -188,10 +188,28 @@ describe('Application page', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('already exists')
   })
 
-  it('says when the application no longer exists', async () => {
-    fakeApi(routes({ 'GET /api/applications/:id': problem(404, 'Not found') }))
+  it('says who deleted an application and when, and still shows its history', async () => {
+    const entry = { userId: 'u', userDisplayName: 'Ann', itemType: 'Application', itemId: dta.id, itemName: 'DTA', virtualMachineId: null }
+    fakeApi(routes({
+      'GET /api/applications/:id': problem(404, 'Not found'),
+      'GET /api/applications/:id/history': {
+        items: [
+          { ...entry, id: 'h2', at: '2026-12-22T10:00:00Z', action: 'Deleted', summary: 'Deleted' },
+          { ...entry, id: 'h1', at: '2026-12-21T10:00:00Z', action: 'Created', summary: 'Created' },
+        ],
+        totalCount: 2, page: 1, pageSize: 50,
+      },
+    }))
     renderApp(page)
-    expect(await screen.findByText('This application no longer exists')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'audit log' })).toHaveAttribute('href', '/audit?itemType=Application')
+    await opened()
+    expect(screen.getByText('This application was deleted')).toBeInTheDocument()
+    expect(screen.getByText(/^Ann deleted it on /)).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: 'Created' })).toBeInTheDocument()
+  })
+
+  it('says when there never was an application at the address', async () => {
+    fakeApi(routes({ 'GET /api/applications/:id': problem(404, 'Not found'), 'GET /api/applications/:id/history': problem(404, 'Not found') }))
+    renderApp(page)
+    expect(await screen.findByText('No application found at this address')).toBeInTheDocument()
   })
 })

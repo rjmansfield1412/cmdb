@@ -13,7 +13,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace Cmdb.Application.Tests;
 
 /// <summary>In-memory repositories, unit of work and signed-in user for testing use cases.</summary>
-internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRepository, IOsCatalogRepository, IProductCatalogRepository,
+internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRepository, IOsCatalogRepository, IProductCatalogRepository, ITeamRepository,
     IApplicationRepository, IApplicationGraphQuery, IUserRepository, IAuditLogRepository, IUnitOfWork, ICurrentUser
 {
     public List<User> Users { get; } = [];
@@ -31,23 +31,27 @@ internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRep
     // The use cases, wired to this fake.
     public AuditRecorder Recorder => new(this, this, Clock);
 
-    public InventoryRulesService InventoryRules => new(this, this, this, this, this);
+    public InventoryRulesService InventoryRules => new(this, this, this, this, this, this);
+
+    public CatalogRulesService CatalogRules => new(this, this, this);
 
     public ApplicationRulesService ApplicationRules => new(this, this, this, this);
 
-    public AffectedApplications Affected => new(this, this, this, Clock, Recorder);
+    public AffectedApplications Affected => new(this, this, this, this, Clock, Recorder);
 
     public ZoneService ZoneCases => new(this, InventoryRules, this, Recorder);
 
-    public ProductCatalogService ProductCases => new(this, new CatalogRulesService(this, this), InventoryRules, this, Recorder);
+    public ProductCatalogService ProductCases => new(this, this, this, CatalogRules, InventoryRules, this, Recorder);
 
-    public OsCatalogService OsCases => new(this, new CatalogRulesService(this, this), InventoryRules, this, Recorder);
+    public TeamCatalogService TeamCases => new(this, CatalogRules, InventoryRules, this, Recorder);
 
-    public VirtualMachineService VmCases => new(this, this, this, this, InventoryRules, Affected, this, Recorder);
+    public OsCatalogService OsCases => new(this, this, CatalogRules, InventoryRules, this, Recorder);
 
-    public ApplicationReader Reader => new(this, this, this, this);
+    public VirtualMachineService VmCases => new(this, this, this, this, this, InventoryRules, Affected, this, Recorder);
 
-    public ApplicationService ApplicationCases => new(this, this, ApplicationRules, Reader, Affected, this, Recorder);
+    public ApplicationReader Reader => new(this, this, this, this, this);
+
+    public ApplicationService ApplicationCases => new(this, this, ApplicationRules, InventoryRules, Reader, Affected, this, Recorder);
 
     public ApplicationCopyService CopyCases => new(this, this, this, ApplicationRules, Reader, this, Recorder);
 
@@ -171,6 +175,23 @@ internal sealed class FakeCmdb : IVirtualMachineRepository, IAvailabilityZoneRep
     public void Add(BusinessApplication application) => Applications.Add(application);
 
     public void Remove(BusinessApplication application) => Applications.Remove(application);
+
+    // Teams
+    public List<Team> Teams { get; } = [];
+
+    public Task<Team?> GetByIdAsync(TeamId id, CancellationToken cancellationToken = default) => Task.FromResult(Teams.SingleOrDefault(t => t.Id == id));
+
+    public Task<Team?> GetByNameAsync(TeamName name, CancellationToken cancellationToken = default) => Task.FromResult(Teams.SingleOrDefault(t => t.Name == name));
+
+    Task<IReadOnlyList<Team>> ITeamRepository.ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Team>>(Teams);
+
+    public void Add(Team team) => Teams.Add(team);
+
+    public void Remove(Team team) => Teams.Remove(team);
+
+    Task<int> IVirtualMachineRepository.CountOwnedByAsync(TeamId teamId, CancellationToken cancellationToken) => Task.FromResult(Vms.Count(v => v.OwnerId == teamId));
+
+    Task<int> IApplicationRepository.CountOwnedByAsync(TeamId teamId, CancellationToken cancellationToken) => Task.FromResult(Applications.Count(a => a.OwnerId == teamId));
 
     // Additions to the VM and zone repositories
     public Task<IReadOnlyList<VirtualMachine>> ListByIdsAsync(IReadOnlyCollection<VirtualMachineId> ids, CancellationToken cancellationToken = default) =>

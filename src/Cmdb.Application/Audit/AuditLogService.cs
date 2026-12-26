@@ -37,26 +37,28 @@ public sealed class AuditLogService(IAuditLogQuery query, IVirtualMachineReposit
         return await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>A VM's own entries and its installed software's entries, newest first.</summary>
+    /// <summary>A VM's own entries and its installed software's entries, newest first. Still answers after the VM is deleted.</summary>
     public async Task<AuditLogPage> GetVmHistoryAsync(Guid virtualMachineId, int page = 1, int pageSize = DefaultPageSize, CancellationToken cancellationToken = default)
     {
         ValidatePaging(page, pageSize);
-        _ = await virtualMachines.GetByIdAsync(new VirtualMachineId(virtualMachineId), cancellationToken).ConfigureAwait(false)
-            ?? throw new NotFoundException($"Virtual machine {virtualMachineId} does not exist.");
-
         var criteria = new AuditLogCriteria([], [], [], null, null, virtualMachineId, null, HiddenActions, page, pageSize);
-        return await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
+        var history = await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
+        return history.TotalCount > 0 || await virtualMachines.GetByIdAsync(new VirtualMachineId(virtualMachineId), cancellationToken).ConfigureAwait(false) is not null
+            ? history
+            : throw new NotFoundException($"Virtual machine {virtualMachineId} does not exist.");
     }
 
-    /// <summary>An application's entries, including changes to its components, placements, endpoints and dependencies, newest first.</summary>
+    /// <summary>An application's entries, including changes to its components, placements, endpoints and dependencies, newest first. Still answers after it is deleted.</summary>
     public async Task<AuditLogPage> GetApplicationHistoryAsync(Guid applicationId, int page = 1, int pageSize = DefaultPageSize, CancellationToken cancellationToken = default)
     {
         ValidatePaging(page, pageSize);
-        _ = await applications.GetByIdAsync(new BusinessApplicationId(applicationId), cancellationToken).ConfigureAwait(false)
-            ?? throw new NotFoundException($"Application {applicationId} does not exist.");
 
-        var criteria = new AuditLogCriteria([], [], [], null, null, null, applicationId, HiddenActions, page, pageSize);
-        return await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
+        // Limited to applications, so the id of something else, such as a zone, is still not found.
+        var criteria = new AuditLogCriteria([], [], [AuditItemType.Application], null, null, null, applicationId, HiddenActions, page, pageSize);
+        var history = await RunAsync(criteria, cancellationToken).ConfigureAwait(false);
+        return history.TotalCount > 0 || await applications.GetByIdAsync(new BusinessApplicationId(applicationId), cancellationToken).ConfigureAwait(false) is not null
+            ? history
+            : throw new NotFoundException($"Application {applicationId} does not exist.");
     }
 
     private async Task<AuditLogPage> RunAsync(AuditLogCriteria criteria, CancellationToken cancellationToken)

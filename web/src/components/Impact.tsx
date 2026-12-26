@@ -39,7 +39,7 @@ export function VmImpactList({ impact, intro, links = false }: { impact: VmImpac
       <ul className={styles.list}>
         {impact.placed.map((a) => (
           <li key={a.id}>
-            <Name application={a} links={links} />: {a.components.map((c) => (c.otherPlacements === 0 ? `${c.name} (its only VM)` : c.name)).join(', ')}
+            <Name application={a} links={links} />: {a.components.map((c) => (c.othersInEnvironment === 0 ? `${c.name} (its only VM in ${impact.environment})` : c.name)).join(', ')}
           </li>
         ))}
       </ul>

@@ -1,5 +1,6 @@
 using Cmdb.Application.Applications;
 using Cmdb.Application.Audit;
+using Cmdb.Application.Catalog;
 using Cmdb.Domain.Audit;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
@@ -15,6 +16,7 @@ public sealed class VirtualMachineService(
     IAvailabilityZoneRepository zones,
     IOsCatalogRepository osCatalog,
     IProductCatalogRepository productCatalog,
+    ITeamRepository teams,
     InventoryRulesService rules,
     AffectedApplications affected,
     IUnitOfWork unitOfWork,
@@ -33,11 +35,12 @@ public sealed class VirtualMachineService(
             input.Environment,
             new OsCatalogEntryId(input.OperatingSystemId),
             input.OperatingSystemBuild,
-            input.Owner,
+            input.OwnerId is { } owner ? new TeamId(owner) : null,
             input.Description);
 
         await rules.EnsureMachineNameIsAvailableAsync(name, null, cancellationToken).ConfigureAwait(false);
         await rules.EnsureReferencesExistAsync(vm, cancellationToken).ConfigureAwait(false);
+        await rules.EnsureOwnerExistsAsync(vm.OwnerId, cancellationToken).ConfigureAwait(false);
         virtualMachines.Add(vm);
         RecordVm(AuditAction.Created, vm, "Registered");
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
@@ -66,16 +69,24 @@ public sealed class VirtualMachineService(
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<VirtualMachineDto> ChangeOperatingSystemAsync(Guid id, ChangeOperatingSystemInput input, CancellationToken cancellationToken = default)
+    public async Task<VirtualMachineDto> ChangeOperatingSystemAsync(Guid id, ChangeOperatingSystemInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(id, vm => vm.ChangeOperatingSystem(new OsCatalogEntryId(input.OperatingSystemId), input.Build), checkReferences: true, "Operating system changed", cancellationToken);
+        var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        vm.ChangeOperatingSystem(new OsCatalogEntryId(input.OperatingSystemId), input.Build);
+        await rules.EnsureReferencesExistAsync(vm, cancellationToken).ConfigureAwait(false);
+        RecordVm(AuditAction.Updated, vm, "Operating system changed");
+        return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<VirtualMachineDto> UpdateDetailsAsync(Guid id, UpdateVmDetailsInput input, CancellationToken cancellationToken = default)
+    public async Task<VirtualMachineDto> UpdateDetailsAsync(Guid id, UpdateVmDetailsInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return ChangeAsync(id, vm => vm.UpdateDetails(input.Owner, input.Description), checkReferences: false, "Owner and description changed", cancellationToken);
+        var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
+        vm.UpdateDetails(input.OwnerId is { } owner ? new TeamId(owner) : null, input.Description);
+        await rules.EnsureOwnerExistsAsync(vm.OwnerId, cancellationToken).ConfigureAwait(false);
+        RecordVm(AuditAction.Updated, vm, "Owner and description changed");
+        return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -94,7 +105,7 @@ public sealed class VirtualMachineService(
         ArgumentNullException.ThrowIfNull(input);
         var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
         var softwareId = vm.InstallSoftware(
-            new SoftwareInstallation(new ProductCatalogEntryId(input.ProductId), ComponentVersion.Create(input.Version), input.InstallPath));
+            new SoftwareInstallation(new ProductCatalogEntryId(input.ProductId), SoftwareVersion.Create(input.Version), input.InstallPath));
 
         await rules.EnsureReferencesExistAsync(vm, cancellationToken).ConfigureAwait(false);
         var label = await SoftwareLabelAsync(vm, softwareId, cancellationToken).ConfigureAwait(false);
@@ -108,7 +119,7 @@ public sealed class VirtualMachineService(
         var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
         var installedId = FindSoftware(vm, softwareId);
 
-        vm.UpdateSoftware(installedId, ComponentVersion.Create(input.Version), input.InstallPath);
+        vm.UpdateSoftware(installedId, SoftwareVersion.Create(input.Version), input.InstallPath);
         var label = await SoftwareLabelAsync(vm, installedId, cancellationToken).ConfigureAwait(false);
         RecordSoftware(AuditAction.Updated, vm, installedId, label, "Version or install path changed");
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
@@ -122,20 +133,6 @@ public sealed class VirtualMachineService(
         await affected.SoftwareUninstalledAsync(vm, installedId, label, cancellationToken).ConfigureAwait(false);
         vm.UninstallSoftware(installedId);
         RecordSoftware(AuditAction.Deleted, vm, installedId, label, $"Uninstalled {label}");
-        return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<VirtualMachineDto> ChangeAsync(Guid id, Action<VirtualMachine> change, bool checkReferences, string summary, CancellationToken cancellationToken)
-    {
-        var vm = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
-        change(vm);
-        if (checkReferences)
-        {
-            await rules.EnsureReferencesExistAsync(vm, cancellationToken).ConfigureAwait(false);
-        }
-
-        RecordVm(AuditAction.Updated, vm, summary);
-
         return await SaveAsync(vm, cancellationToken).ConfigureAwait(false);
     }
 
@@ -204,7 +201,7 @@ public sealed class VirtualMachineService(
             new ZoneReferenceDto(vm.AvailabilityZoneId.Value, zone?.Name.Value ?? vm.AvailabilityZoneId.ToString()),
             vm.Environment,
             new VmOperatingSystemDto(vm.OperatingSystemId.Value, os?.DisplayName ?? vm.OperatingSystemId.ToString(), os?.Family ?? default, vm.OperatingSystemBuild),
-            vm.Owner,
+            await TeamReferenceDto.ReadAsync(teams, vm.OwnerId, cancellationToken).ConfigureAwait(false),
             vm.Description,
             software);
     }

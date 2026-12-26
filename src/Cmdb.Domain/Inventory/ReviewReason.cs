@@ -34,6 +34,6 @@ public sealed class ReviewReason : Entity<ReviewReasonId>
 
     public string By { get; private set; }
 
-    /// <summary>What happened, for example "vm-db01 was deleted. Database lost its only placement."</summary>
+    /// <summary>What happened, for example "vm-db01 was deleted. Database has no VMs left in Production."</summary>
     public string What { get; private set; }
 }

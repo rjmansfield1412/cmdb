@@ -64,6 +64,39 @@ public class AuditRecordingTests
     }
 
     [Fact]
+    public async Task Editing_a_catalogue_entry_records_both_names_only_when_the_name_changes()
+    {
+        var os = await Os.CreateAsync(new OsEntryInput(OsFamily.Linux, "Red Hat", "RHEL", null, "8", null, null));
+        await Os.UpdateAsync(os.Id, new OsEntryInput(OsFamily.Linux, "Red Hat", "RHEL", null, "9", null, null));
+        Assert.Equal((AuditAction.Updated, "RHEL 9", "Renamed from RHEL 8 to RHEL 9"), (Last.Action, Last.ItemName, Last.Summary));
+        await Os.UpdateAsync(os.Id, new OsEntryInput(OsFamily.Linux, "Red Hat", "RHEL", null, "9", null, new DateOnly(2032, 5, 31)));
+        Assert.Equal("Edited", Last.Summary);
+
+        var redis = await Products.CreateAsync(new ProductInput(null, "redis", ProductType.Database));
+        await Products.UpdateAsync(redis.Id, new ProductInput(null, "Redis", ProductType.Database));
+        Assert.Equal("Renamed from redis to Redis", Last.Summary);
+        await Products.UpdateAsync(redis.Id, new ProductInput("Redis Ltd", "Redis", ProductType.Database));
+        Assert.Equal("Edited", Last.Summary);
+    }
+
+    [Fact]
+    public async Task Team_changes_are_recorded()
+    {
+        var team = await _db.TeamCases.CreateAsync(new TeamInput("Payments", null));
+        Assert.Equal((AuditAction.Created, AuditItemType.Team, team.Id, "Payments"), (Last.Action, Last.ItemType, Last.ItemId, Last.ItemName));
+
+        await _db.TeamCases.UpdateAsync(team.Id, new TeamInput("Cards", null));
+        Assert.Equal((AuditAction.Updated, "Cards", "Renamed from Payments to Cards"), (Last.Action, Last.ItemName, Last.Summary));
+        await _db.TeamCases.UpdateAsync(team.Id, new TeamInput("Cards", "All card schemes"));
+        Assert.Equal("Edited", Last.Summary);
+
+        await _db.TeamCases.DeleteAsync(team.Id);
+        Assert.Equal((AuditAction.Deleted, "Cards"), (Last.Action, Last.ItemName));
+        Assert.Equal((4, 4), (_db.Audit.Count, _db.Saves));
+        await Assert.ThrowsAsync<NotFoundException>(() => _db.TeamCases.GetAsync(team.Id));
+    }
+
+    [Fact]
     public async Task Vm_and_software_changes_carry_the_vm_id()
     {
         var zone = await Zones.CreateAsync(new ZoneInput("UK South", null));
@@ -88,7 +121,7 @@ public class AuditRecordingTests
 
         await Vms.ChangeEnvironmentAsync(vm.Id, new ChangeEnvironmentInput(DeploymentEnvironment.Test));
         await Vms.ChangeOperatingSystemAsync(vm.Id, new ChangeOperatingSystemInput(os.Id, "5.14"));
-        await Vms.UpdateDetailsAsync(vm.Id, new UpdateVmDetailsInput("Cache team", null));
+        await Vms.UpdateDetailsAsync(vm.Id, new UpdateVmDetailsInput(null, "Cache"));
         await Vms.DeleteAsync(vm.Id);
         Assert.Equal((AuditAction.Deleted, "cache-02"), (Last.Action, Last.ItemName));
 
@@ -130,13 +163,17 @@ public class AuditRecordingTests
         var zone = await Zones.CreateAsync(new ZoneInput(Long(AvailabilityZoneName.MaxLength, 'z'), null));
         var vm = await Vms.RegisterAsync(new RegisterVmInput(Long(MachineName.MaxLength, 'h'), zone.Id, DeploymentEnvironment.Test, os.Id, null, null, null));
 
-        var (softwareId, _) = await Vms.InstallSoftwareAsync(vm.Id, new InstallSoftwareInput(product.Id, Long(ComponentVersion.MaxLength, '1'), null));
-        await Vms.UpdateSoftwareAsync(vm.Id, softwareId, new UpdateSoftwareInput(Long(ComponentVersion.MaxLength, '2'), null));
+        var (softwareId, _) = await Vms.InstallSoftwareAsync(vm.Id, new InstallSoftwareInput(product.Id, Long(SoftwareVersion.MaxLength, '1'), null));
+        await Vms.UpdateSoftwareAsync(vm.Id, softwareId, new UpdateSoftwareInput(Long(SoftwareVersion.MaxLength, '2'), null));
         await Vms.UninstallSoftwareAsync(vm.Id, softwareId);
         await Vms.DeleteAsync(vm.Id);
         await Os.DeleteAsync(os.Id);
 
         Assert.Equal(10, _db.Audit.Count);
+        var team = await _db.TeamCases.CreateAsync(new TeamInput(Long(TeamName.MaxLength, 'a'), null));
+        await _db.TeamCases.UpdateAsync(team.Id, new TeamInput(Long(TeamName.MaxLength, 'b'), null));
+        var renamed = await Products.UpdateAsync(product.Id, new ProductInput(null, Long(ProductCatalogEntry.NameMaxLength, 'q'), ProductType.Other));
+        Assert.EndsWith(renamed.Name, Last.Summary, StringComparison.Ordinal);
         Assert.Contains(_db.Audit, e => e.ItemName.Length == (OsCatalogEntry.NameMaxLength + OsCatalogEntry.EditionMaxLength + (2 * OsCatalogEntry.VersionMaxLength) + 3));
     }
 }

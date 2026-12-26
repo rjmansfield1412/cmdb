@@ -7,6 +7,7 @@ import {
   GlobeRegular,
   HistoryRegular,
   NavigationRegular,
+  PeopleTeamRegular,
   WindowRegular,
 } from '@fluentui/react-icons'
 import { useState, type ReactElement } from 'react'
@@ -63,6 +64,7 @@ const menu: { to: string; label: string; icon: ReactElement }[] = [
   { to: '/zones', label: 'Zones', icon: <GlobeRegular /> },
   { to: '/operating-systems', label: 'Operating systems', icon: <WindowRegular /> },
   { to: '/products', label: 'Products', icon: <BoxRegular /> },
+  { to: '/teams', label: 'Teams', icon: <PeopleTeamRegular /> },
   { to: '/audit', label: 'Audit log', icon: <HistoryRegular /> },
 ]
 

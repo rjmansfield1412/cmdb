@@ -3,20 +3,24 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { createApplication } from '../api/applications'
-import { refreshInventory, useZones } from '../app/queries'
+import { refreshInventory, teamsKey, useTeams, useZones } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { AppLink } from '../components/AppLink'
 import { ErrorMessage } from '../components/DataState'
 import { PageHeader } from '../components/PageHeader'
 import { QuerySelect } from '../components/QuerySelect'
+import { TeamPicker } from '../components/TeamPicker'
 import { clearDraft, loadDraft, saveDraft } from '../lib/draft'
+import { ownerIdOf } from '../lib/owner'
+import { nothingPicked, type Picked } from '../lib/picked'
 import { orNull } from '../lib/words'
 
-const draftKey = 'cmdb.newApplication'
+// Raise the number when the draft's shape changes, so one kept from before isn't read.
+const draftKey = 'cmdb.newApplication.2'
 const here = encodeURIComponent('/applications/new')
 
-type Draft = { name: string; zoneId: string; owner: string; description: string }
-const blank: Draft = { name: '', zoneId: '', owner: '', description: '' }
+type Draft = { name: string; zoneId: string; owner: Picked; description: string }
+const blank: Draft = { name: '', zoneId: '', owner: nothingPicked, description: '' }
 
 const useStyles = makeStyles({
   form: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM, maxWidth: '560px' },
@@ -29,6 +33,7 @@ export function NewApplicationPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const zones = useZones()
+  const teams = useTeams()
   const [draft, setDraft] = useState<Draft>(() => loadDraft(draftKey, blank))
   const [checked, setChecked] = useState(false)
 
@@ -38,8 +43,11 @@ export function NewApplicationPage() {
     saveDraft(draftKey, next)
   }
 
+  const ownerId = ownerIdOf(draft.owner, teams.data)
   const create = useMutation({
-    mutationFn: () => createApplication({ name: draft.name.trim(), zoneId: draft.zoneId, owner: orNull(draft.owner), description: orNull(draft.description) }),
+    mutationFn: () => createApplication({ name: draft.name.trim(), zoneId: draft.zoneId, ownerId: ownerId ?? null, description: orNull(draft.description) }),
+    // The team may have been deleted since it was chosen.
+    onError: () => void queryClient.invalidateQueries({ queryKey: teamsKey }),
     onSuccess: async (application) => {
       clearDraft(draftKey)
       await refreshInventory(queryClient)
@@ -56,7 +64,7 @@ export function NewApplicationPage() {
     event.preventDefault()
     if (create.isPending) return
     setChecked(true)
-    if (missing.name || missing.zone) return
+    if (missing.name || missing.zone || ownerId === undefined) return
     create.mutate()
   }
 
@@ -82,9 +90,7 @@ export function NewApplicationPage() {
             </>
           }
         />
-        <Field label="Owner">
-          <Input value={draft.owner} onChange={(_, d) => set({ owner: d.value })} />
-        </Field>
+        <TeamPicker value={draft.owner} checked={checked} onChange={(owner) => set({ owner })} />
         <Field label="Description">
           <Textarea value={draft.description} onChange={(_, d) => set({ description: d.value })} />
         </Field>
