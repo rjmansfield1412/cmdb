@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { productColumn } from '../lib/viewParams'
 import { fakeApi, problem } from '../test/fakeApi'
-import { currentLocation, renderApp } from '../test/renderApp'
+import { currentLocation, dialogGone, go, hiddenBehindDialog, renderApp } from '../test/renderApp'
 import { elastic, platformTeam, redis, referenceRoutes, searchResult, summary, zoneWest } from '../test/sampleData'
 
 const headers = () => within(screen.getByRole('table', { name: 'Virtual machines' })).getAllByRole('columnheader').map((h) => h.textContent)
@@ -192,6 +192,18 @@ describe('VM list states and keyboard', () => {
     fail = false
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('option', { name: 'US-West' })).toBeInTheDocument()
+  })
+
+  it('leaves the next page readable when the column picker was open during a move through the history', async () => {
+    fakeApi({ ...referenceRoutes, 'GET /api/virtual-machines': searchResult([summary()]) })
+    const { user } = renderApp(['/teams', '/virtual-machines'])
+    await user.click(await screen.findByRole('button', { name: 'Columns' }))
+    await hiddenBehindDialog()
+
+    go(-1)
+
+    await dialogGone()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Teams' })).toBeInTheDocument()
   })
 
   it('shows the column picker loading products and failing to', async () => {

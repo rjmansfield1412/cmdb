@@ -52,6 +52,27 @@ public class SearchEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApi
         Assert.Equal(["ELASTICSEARCH"], correction.GetProperty("matches").EnumerateArray().Select(m => m.GetString()));
     }
 
+    [Theory]
+    [InlineData("enterprise linux 9.4")]
+    [InlineData("9.4")]
+    public async Task Os_version_finds_the_vms_running_it(string q)
+    {
+        var result = await _api.GetAsync($"/api/virtual-machines?q={Uri.EscapeDataString(q)}");
+
+        Assert.Equal(["es-01", "k8s-node-01", "web-01"], Names(result));
+        Assert.Empty(result.GetProperty("corrections").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Mistyped_os_version_finds_the_vms_and_reports_the_correction()
+    {
+        var result = await _api.GetAsync("/api/virtual-machines?q=9.44");
+
+        Assert.Equal(["es-01", "k8s-node-01", "web-01"], Names(result));
+        var correction = Assert.Single(result.GetProperty("corrections").EnumerateArray());
+        Assert.Equal(["9.4"], correction.GetProperty("matches").EnumerateArray().Select(m => m.GetString()));
+    }
+
     [Fact]
     public async Task Filters_combine_and_repeat()
     {

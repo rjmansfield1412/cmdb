@@ -1,6 +1,6 @@
 # 011: Edits can't carry over to another VM
 
-**Status**: Planned
+**Status**: Done. Approved by Rob on 26 December 2026.
 
 ## Goal
 
@@ -34,7 +34,7 @@ Written first, and seen to fail. `renderApp` gets a way to go back and forward i
 
 ## Changes by layer
 
-- **Web**: `VmPage` starts afresh for each VM, as `ApplicationPage` does. Both pages let open dialogs close properly before the new record replaces the old, in one shared helper or component. The Do step settles which, once the cause is traced in a real browser.
+- **Web**: `VmPage` starts afresh for each VM, as `ApplicationPage` does. `FocusManager` in `Providers` keeps an open dialog from leaving the next page hidden. `renderApp` gets `go` and `hiddenBehindDialog`.
 - Domain, Application, Infrastructure and Api: none.
 
 ## Out of scope
@@ -42,8 +42,14 @@ Written first, and seen to fail. `renderApp` gets a way to go back and forward i
 - Warning people that they will lose what they typed. The form closes without asking, as on the application page.
 - The review's smaller points: updates that clear left-out fields, renames logged only as "Renamed", no error screen after a crash.
 
+## Plan changes
+
+- **The cause of the hidden page, traced in Chromium**: Fluent's focus manager (Tabster) runs only while a component uses it. Replacing a page removes its last user, so the manager stops without undoing the `aria-hidden` it had set.
+- **The fix is in one shared place, not in the two pages**: `FocusManager` in `Providers` keeps the manager running, and it then shows the page again by itself. Moving the focus as well was tried and proved unnecessary.
+- **Wider than criterion 3**: the same thing happened on leaving for any other page with a dialog open (a list, for example). The shared fix covers that, so it is tested too, once from the application page and once with the column picker on the VM list.
+
 ## Risks and open questions
 
-- If the hidden page turns out to happen only in jsdom, criterion 3 needs no code and the plan will say so.
+- `FocusManager` relies on how Fluent's focus manager starts and stops, which a Fluent upgrade could change. The tests fail if it does.
 
 Lessons applied: never unmount an open Fluent dialog, and check it in a real browser (004); don't let a late answer land in another record (006); prove each regression test by removing the fix (009).

@@ -5,7 +5,7 @@ import { AppRoutes } from '../app/AppRoutes'
 import { Providers } from '../app/Providers'
 import type { AuditEntry, VirtualMachine, VmImpact } from '../api/types'
 import { fakeApi, problem, type FakeRequest } from '../test/fakeApi'
-import { currentLocation, dialogGone, renderApp } from '../test/renderApp'
+import { currentLocation, dialogGone, go, hiddenBehindDialog, renderApp } from '../test/renderApp'
 import { noImpact, platformTeam, referenceRoutes, rhel, tenantTeam, vm } from '../test/sampleData'
 
 const machine = vm()
@@ -385,5 +385,56 @@ describe('VM page errors', () => {
     fail = false
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'cache-01' })).toBeInTheDocument()
+  })
+})
+
+describe('Moving to another VM through the browser history', () => {
+  const other = vm({ id: 'vm-other', name: 'web-02' })
+  const changed: string[] = []
+
+  /** Both VMs have been opened, so both are in the cache, and the first one is on screen. */
+  async function openBoth() {
+    changed.length = 0
+    const record = (r: FakeRequest) => {
+      changed.push(r.path)
+      return other
+    }
+    fakeApi(vmRoutes({
+      'GET /api/virtual-machines/:id': (r: FakeRequest) => (r.params.id === other.id ? other : machine),
+      'PUT /api/virtual-machines/:id/name': record,
+      'POST /api/virtual-machines/:id/software': record,
+    }))
+    const { user } = renderApp([page, `/virtual-machines/${other.id}`])
+    await screen.findByRole('heading', { level: 1, name: 'web-02' })
+    go(-1)
+    await screen.findByRole('heading', { level: 1, name: 'cache-01' })
+    return user
+  }
+
+  it('closes an open form, so its values cannot be saved to the other VM', async () => {
+    const user = await openBoth()
+    await user.click(within(section('Name')).getByRole('button', { name: 'Edit name' }))
+    await user.type(within(section('Name')).getByLabelText(/machine name/i), '-new')
+
+    go(1)
+
+    await screen.findByRole('heading', { level: 1, name: 'web-02' })
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    await user.click(within(section('Name')).getByRole('button', { name: 'Edit name' }))
+    expect(within(section('Name')).getByLabelText(/machine name/i)).toHaveValue('web-02')
+    expect(changed).toEqual([])
+  })
+
+  it.each(['Add software', 'Delete VM'])('closes the %s dialog and leaves the page readable', async (button) => {
+    const user = await openBoth()
+    await user.click(screen.getByRole('button', { name: button }))
+    await hiddenBehindDialog()
+
+    go(1)
+
+    await dialogGone()
+    // By role, so it fails if the page is still hidden from screen readers.
+    expect(await screen.findByRole('heading', { level: 1, name: 'web-02' })).toBeInTheDocument()
+    expect(changed).toEqual([])
   })
 })

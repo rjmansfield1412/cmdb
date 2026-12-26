@@ -26,11 +26,13 @@ internal sealed class EfSearchVocabulary(CmdbDbContext db) : ISearchVocabulary
         await AddTeamsAsync(values, db.VirtualMachines.Select(v => v.OwnerId), cancellationToken).ConfigureAwait(false);
 
         var os = await db.OsCatalog.AsNoTracking()
-            .Select(o => new { o.Vendor, o.Name, o.Edition })
+            .Select(o => new { o.Vendor, o.Name, o.Edition, o.MajorVersion, o.MinorVersion })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var entry in os)
         {
-            Add(values, entry.Vendor, entry.Name, entry.Edition);
+            // The version as DisplayName shows it, which is also how the search compares it.
+            var version = entry.MinorVersion is null ? entry.MajorVersion : $"{entry.MajorVersion}.{entry.MinorVersion}";
+            Add(values, entry.Vendor, entry.Name, entry.Edition, version);
         }
 
         var products = await db.ProductCatalog.AsNoTracking()

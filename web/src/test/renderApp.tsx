@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { expect } from 'vitest'
@@ -25,6 +25,13 @@ export function renderApp(path: string | string[] = '/') {
 
 /** The current in-app address (path and query). */
 export const currentLocation = () => document.querySelector('[data-testid="location"]')?.textContent ?? ''
+
+/** Presses the browser's Back (-1) or Forward (1) button. */
+export const go = (delta: number) => act(() => window.dispatchEvent(new CustomEvent('test:go', { detail: delta })))
+
+/** Waits until a dialog is open and Fluent has hidden the page behind it from screen readers, which it does a moment later. */
+export const hiddenBehindDialog = () =>
+  waitFor(() => expect(document.querySelector('body > [aria-hidden="true"]:not([data-tabster-dummy])')).not.toBeNull())
 
 /** Waits until no dialog is left, and the page behind it is visible to screen readers again. */
 export const dialogGone = () =>

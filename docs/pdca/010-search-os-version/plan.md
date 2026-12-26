@@ -1,6 +1,6 @@
 # 010: Search finds VMs by OS version
 
-**Status**: Planned
+**Status**: Done. Approved by Rob on 26 December 2026.
 
 ## Goal
 
