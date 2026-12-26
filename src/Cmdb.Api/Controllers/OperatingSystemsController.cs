@@ -13,6 +13,10 @@ public sealed class OperatingSystemsController(OsCatalogService osCatalog) : Con
     [HttpGet("{id:guid}")]
     public Task<OsEntryDto> Get(Guid id, CancellationToken cancellationToken) => osCatalog.GetAsync(id, cancellationToken);
 
+    /// <summary>How many VMs run this OS. Read it before an edit, to warn people.</summary>
+    [HttpGet("{id:guid}/usage")]
+    public Task<CatalogUsageDto> Usage(Guid id, CancellationToken cancellationToken) => osCatalog.GetUsageAsync(id, cancellationToken);
+
     [HttpPost]
     public async Task<ActionResult<OsEntryDto>> Create(OsEntryInput input, CancellationToken cancellationToken)
     {

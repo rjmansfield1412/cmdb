@@ -15,6 +15,7 @@ const base = '/api/virtual-machines'
 export type VmSearch = {
   q?: string
   zone?: string
+  owner?: string
   environment?: DeploymentEnvironment
   os?: string
   product?: string
@@ -53,5 +54,5 @@ export const changeEnvironment = (id: string, environment: DeploymentEnvironment
   request<VirtualMachine>('PUT', `${base}/${id}/environment`, { environment })
 export const changeOperatingSystem = (id: string, operatingSystemId: string, build: string | null) =>
   request<VirtualMachine>('PUT', `${base}/${id}/operating-system`, { operatingSystemId, build })
-export const updateVmDetails = (id: string, owner: string | null, description: string | null) =>
-  request<VirtualMachine>('PUT', `${base}/${id}/details`, { owner, description })
+export const updateVmDetails = (id: string, ownerId: string | null, description: string | null) =>
+  request<VirtualMachine>('PUT', `${base}/${id}/details`, { ownerId, description })

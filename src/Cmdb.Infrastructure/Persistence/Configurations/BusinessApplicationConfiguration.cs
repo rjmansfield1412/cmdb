@@ -27,7 +27,8 @@ internal sealed class BusinessApplicationConfiguration : IEntityTypeConfiguratio
         builder.Property(a => a.AvailabilityZoneId).HasConversion(Converters.AvailabilityZoneId).IsRequired();
         builder.HasOne<AvailabilityZone>().WithMany().HasForeignKey(a => a.AvailabilityZoneId).IsRequired().OnDelete(DeleteBehavior.Restrict);
 
-        builder.Property(a => a.Owner).HasMaxLength(BusinessApplication.OwnerMaxLength);
+        builder.Property(a => a.OwnerId).HasConversion(Converters.TeamId);
+        builder.HasOne<Team>().WithMany().HasForeignKey(a => a.OwnerId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(a => a.Description).HasMaxLength(BusinessApplication.DescriptionMaxLength);
         builder.Ignore(a => a.NeedsReview);
         builder.Property<long>(CmdbDbContext.Version).IsConcurrencyToken();

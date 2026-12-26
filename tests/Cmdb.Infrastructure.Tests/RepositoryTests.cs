@@ -16,7 +16,7 @@ public sealed class RepositoryTests : IDisposable
         new(OsFamily.Windows, "Microsoft", "Windows Server 2022", edition, "10", "0", new DateOnly(2031, 10, 14));
 
     private static SoftwareInstallation Install(ProductCatalogEntryId product, string version, string? path = null) =>
-        new(product, ComponentVersion.Create(version), path);
+        new(product, SoftwareVersion.Create(version), path);
 
     private async Task<T> SaveAsync<T>(Func<Persistence.CmdbDbContext, T> create)
     {
@@ -47,17 +47,25 @@ public sealed class RepositoryTests : IDisposable
         return product;
     });
 
+    private Task<Team> SaveTeamAsync(string name) => SaveAsync(db =>
+    {
+        var team = Team.Create(TeamName.Create(name), "A team");
+        new TeamRepository(db).Add(team);
+        return team;
+    });
+
     private async Task<VirtualMachine> SaveVmAsync(
         string name,
         AvailabilityZoneId? zone = null,
         OsCatalogEntryId? os = null,
-        Action<VirtualMachine>? configure = null)
+        Action<VirtualMachine>? configure = null,
+        TeamId? owner = null)
     {
         var zoneId = zone ?? (await SaveZoneAsync()).Id;
         var osId = os ?? (await SaveOsAsync()).Id;
         return await SaveAsync(db =>
         {
-            var vm = VirtualMachine.Register(MachineName.Create(name), zoneId, DeploymentEnvironment.Production, osId, "20348.2849", "Platform", "Web server");
+            var vm = VirtualMachine.Register(MachineName.Create(name), zoneId, DeploymentEnvironment.Production, osId, "20348.2849", owner, "Web server");
             configure?.Invoke(vm);
             new VirtualMachineRepository(db).Add(vm);
             return vm;
@@ -70,7 +78,8 @@ public sealed class RepositoryTests : IDisposable
         var zone = await SaveZoneAsync("UK South");
         var os = await SaveOsAsync(Windows2022());
         var iis = await SaveProductAsync("IIS");
-        var saved = await SaveVmAsync("web-01", zone.Id, os.Id, vm => vm.InstallSoftware(Install(iis.Id, "10.0", @"C:\inetpub")));
+        var team = await SaveTeamAsync("Platform");
+        var saved = await SaveVmAsync("web-01", zone.Id, os.Id, vm => vm.InstallSoftware(Install(iis.Id, "10.0", @"C:\inetpub")), team.Id);
 
         await using var db = _database.NewContext();
         var loaded = await new VirtualMachineRepository(db).GetByIdAsync(saved.Id);
@@ -80,9 +89,72 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal(zone.Id, loaded.AvailabilityZoneId);
         Assert.Equal(DeploymentEnvironment.Production, loaded.Environment);
         Assert.Equal((os.Id, "20348.2849"), (loaded.OperatingSystemId, loaded.OperatingSystemBuild));
-        Assert.Equal(("Platform", "Web server"), (loaded.Owner, loaded.Description));
+        Assert.Equal(((TeamId?)team.Id, "Web server"), (loaded.OwnerId, loaded.Description));
         var installed = Assert.Single(loaded.InstalledSoftware);
         Assert.Equal((iis.Id, "10.0", @"C:\inetpub"), (installed.ProductId, installed.Version.Value, installed.InstallPath));
+    }
+
+    [Fact]
+    public async Task Teams_round_trip_and_are_found_by_name_ignoring_case()
+    {
+        var saved = await SaveTeamAsync("équipe réseau");
+        await SaveTeamAsync("Alpha");
+
+        await using (var db = _database.NewContext())
+        {
+            var team = (await new TeamRepository(db).GetByNameAsync(TeamName.Create("ÉQUIPE RÉSEAU")))!;
+            Assert.Equal((saved.Id, "équipe réseau", "A team"), (team.Id, team.Name.Value, team.Description));
+            team.Rename(TeamName.Create("Équipe Réseau")); // only the case changes
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _database.NewContext();
+        Assert.Equal(["Alpha", "Équipe Réseau"], (await new TeamRepository(read).ListAsync()).Select(t => t.Name.Value));
+    }
+
+    [Fact]
+    public async Task Two_teams_cannot_share_a_name()
+    {
+        await SaveTeamAsync("Payments");
+        await Assert.ThrowsAsync<DbUpdateException>(() => SaveTeamAsync("PAYMENTS"));
+    }
+
+    [Fact]
+    public async Task A_team_that_owns_a_vm_cannot_be_deleted_and_vms_are_counted()
+    {
+        var team = await SaveTeamAsync("Payments");
+        await SaveVmAsync("web-01", owner: team.Id);
+        await SaveVmAsync("web-02");
+
+        await using var db = _database.NewContext();
+        Assert.Equal(1, await new VirtualMachineRepository(db).CountOwnedByAsync(team.Id));
+        db.Remove(await db.Teams.SingleAsync());
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task A_team_that_owns_an_application_cannot_be_deleted_and_applications_are_counted()
+    {
+        var team = await SaveTeamAsync("Payments");
+        var zone = await SaveZoneAsync();
+        await SaveAsync(db => db.Add(BusinessApplication.Create(ApplicationName.Create("DTA"), zone.Id, team.Id, null)).Entity);
+
+        await using var db = _database.NewContext();
+        Assert.Equal(1, await new ApplicationRepository(db).CountOwnedByAsync(team.Id));
+        db.Remove(await db.Teams.SingleAsync());
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task A_vm_cannot_be_owned_by_a_team_that_does_not_exist() =>
+        await Assert.ThrowsAsync<DbUpdateException>(() => SaveVmAsync("web-01", owner: TeamId.New()));
+
+    [Fact]
+    public async Task An_application_cannot_be_owned_by_a_team_that_does_not_exist()
+    {
+        var zone = await SaveZoneAsync();
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            SaveAsync(db => db.Add(BusinessApplication.Create(ApplicationName.Create("DTA"), zone.Id, TeamId.New(), null)).Entity));
     }
 
     [Fact]
@@ -100,7 +172,7 @@ public sealed class RepositoryTests : IDisposable
             vm.Rename(MachineName.Create("app-02"));
             vm.ChangeEnvironment(DeploymentEnvironment.Test);
             vm.ChangeOperatingSystem(newOs.Id, "20348.3000");
-            vm.UpdateSoftware(tomcatInstall, ComponentVersion.Create("10.1"), null);
+            vm.UpdateSoftware(tomcatInstall, SoftwareVersion.Create("10.1"), null);
             vm.InstallSoftware(Install(java.Id, "21"));
             await db.SaveChangesAsync();
         }
@@ -136,7 +208,7 @@ public sealed class RepositoryTests : IDisposable
         {
             var vm = (await new VirtualMachineRepository(db).GetByIdAsync(saved.Id))!;
             vm.Rename(MachineName.Create("WEB-01"));
-            vm.UpdateSoftware(install, ComponentVersion.Create("2019 CU12"), null);
+            vm.UpdateSoftware(install, SoftwareVersion.Create("2019 CU12"), null);
             (await new AvailabilityZoneRepository(db).GetByIdAsync(zone.Id))!.Rename(AvailabilityZoneName.Create("UK South"));
             await db.SaveChangesAsync();
         }
@@ -314,7 +386,7 @@ public sealed class RepositoryTests : IDisposable
         var zones = new AvailabilityZoneRepository(db);
         var osCatalog = new OsCatalogRepository(db);
         var products = new ProductCatalogRepository(db);
-        var rules = new InventoryRulesService(vms, zones, osCatalog, products, new ApplicationRepository(db));
+        var rules = new InventoryRulesService(vms, zones, osCatalog, products, new ApplicationRepository(db), new TeamRepository(db));
 
         Assert.Equal(2, await vms.CountInAvailabilityZoneAsync(zone.Id));
         Assert.Equal(2, await vms.CountRunningOsAsync(os.Id));

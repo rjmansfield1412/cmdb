@@ -47,7 +47,7 @@ public class AuditEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApiF
     }
 
     [Fact]
-    public async Task Vm_history_shows_its_own_and_its_software_changes_and_survives_deletion_in_the_log()
+    public async Task Vm_history_shows_its_own_and_its_software_changes_and_outlives_the_vm()
     {
         var api = As(ApiClient.Unique("vm-admin"));
         var vmName = ApiClient.Unique("vm");
@@ -66,9 +66,25 @@ public class AuditEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApiF
 
         await api.ExpectAsync(HttpStatusCode.NoContent, HttpMethod.Delete, $"/api/virtual-machines/{vm}");
 
-        await api.ExpectAsync(HttpStatusCode.NotFound, HttpMethod.Get, $"/api/virtual-machines/{vm}/history");
+        await api.ExpectAsync(HttpStatusCode.NotFound, HttpMethod.Get, $"/api/virtual-machines/{vm}");
+        var after = Items(await api.GetAsync($"/api/virtual-machines/{vm}/history"));
+        Assert.Equal((4, "Deleted", vmName), (after.Length, after[0].GetProperty("action").GetString(), after[0].GetProperty("itemName").GetString()));
+        await api.ExpectAsync(HttpStatusCode.NotFound, HttpMethod.Get, $"/api/virtual-machines/{Guid.NewGuid()}/history");
         var deleted = Items(await api.GetAsync("/api/audit?action=Deleted&itemType=VirtualMachine"));
         Assert.Contains(deleted, e => e.GetProperty("itemName").GetString() == vmName && e.GetProperty("itemId").GetString() == vm);
+    }
+
+    [Fact]
+    public async Task Application_history_outlives_the_application_but_other_ids_are_not_found()
+    {
+        var api = As(ApiClient.Unique("app-admin"));
+        var zone = await api.CreateZoneAsync();
+        var app = ApiClient.Id(await api.PostAsync("/api/applications", new { name = "DTA", zoneId = zone }));
+        await api.ExpectAsync(HttpStatusCode.NoContent, HttpMethod.Delete, $"/api/applications/{app}");
+
+        Assert.Equal(["Deleted", "Created"], Items(await api.GetAsync($"/api/applications/{app}/history")).Select(e => e.GetProperty("summary").GetString()));
+        await api.ExpectAsync(HttpStatusCode.NotFound, HttpMethod.Get, $"/api/applications/{Guid.NewGuid()}/history");
+        await api.ExpectAsync(HttpStatusCode.NotFound, HttpMethod.Get, $"/api/applications/{zone}/history");
     }
 
     [Fact]

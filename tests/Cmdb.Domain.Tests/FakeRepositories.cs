@@ -4,7 +4,7 @@ using Cmdb.Domain.Inventory;
 namespace Cmdb.Domain.Tests;
 
 /// <summary>In-memory repositories for testing domain services.</summary>
-internal sealed class FakeRepositories : IVirtualMachineRepository, IAvailabilityZoneRepository, IOsCatalogRepository, IProductCatalogRepository, IApplicationRepository
+internal sealed class FakeRepositories : IVirtualMachineRepository, IAvailabilityZoneRepository, IOsCatalogRepository, IProductCatalogRepository, IApplicationRepository, ITeamRepository
 {
     public List<VirtualMachine> Vms { get; } = [];
 
@@ -96,6 +96,23 @@ internal sealed class FakeRepositories : IVirtualMachineRepository, IAvailabilit
     public void Add(BusinessApplication application) => Applications.Add(application);
 
     public void Remove(BusinessApplication application) => Applications.Remove(application);
+
+    // Teams
+    public List<Team> Teams { get; } = [];
+
+    public Task<Team?> GetByIdAsync(TeamId id, CancellationToken cancellationToken = default) => Task.FromResult(Teams.SingleOrDefault(t => t.Id == id));
+
+    public Task<Team?> GetByNameAsync(TeamName name, CancellationToken cancellationToken = default) => Task.FromResult(Teams.SingleOrDefault(t => t.Name == name));
+
+    Task<IReadOnlyList<Team>> ITeamRepository.ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Team>>(Teams);
+
+    public void Add(Team team) => Teams.Add(team);
+
+    public void Remove(Team team) => Teams.Remove(team);
+
+    Task<int> IVirtualMachineRepository.CountOwnedByAsync(TeamId teamId, CancellationToken cancellationToken) => Task.FromResult(Vms.Count(v => v.OwnerId == teamId));
+
+    Task<int> IApplicationRepository.CountOwnedByAsync(TeamId teamId, CancellationToken cancellationToken) => Task.FromResult(Applications.Count(a => a.OwnerId == teamId));
 
     // Additions to the VM and zone repositories
     public Task<IReadOnlyList<VirtualMachine>> ListByIdsAsync(IReadOnlyCollection<VirtualMachineId> ids, CancellationToken cancellationToken = default) =>

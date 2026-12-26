@@ -221,7 +221,7 @@ describe('Software errors', () => {
   })
 
   it('mentions the review only when applications run on the VM', async () => {
-    const running: VmImpact = { ...noImpact, placed: [{ id: 'a', name: 'DTA', components: [{ id: 'c', name: 'Cache', type: 'Cache', otherPlacements: 0 }] }] }
+    const running: VmImpact = { ...noImpact, placed: [{ id: 'a', name: 'DTA', components: [{ id: 'c', name: 'Cache', type: 'Cache', othersInEnvironment: 0 }] }] }
     let impact = running
     fakeApi({ ...routes(), 'GET /api/virtual-machines/:id/impact': () => impact })
     const first = renderApp(page)

@@ -29,6 +29,7 @@ export const auditItemTypes = [
   'OsCatalogEntry',
   'ProductCatalogEntry',
   'Application',
+  'Team',
 ] as const
 export type AuditItemType = 'User' | (typeof auditItemTypes)[number]
 
@@ -40,6 +41,7 @@ export const auditItemTypeLabels: Record<AuditItemType, string> = {
   OsCatalogEntry: 'Operating system',
   ProductCatalogEntry: 'Product',
   Application: 'Application',
+  Team: 'Team',
 }
 
 export type User = { id: string; username: string; displayName: string }
@@ -63,6 +65,14 @@ export type OsEntryInput = Omit<OsEntry, 'id' | 'displayName'>
 export type Product = { id: string; vendor: string | null; name: string; type: ProductType }
 export type ProductInput = Omit<Product, 'id'>
 
+/** How many VMs and applications use a catalogue entry. */
+export type CatalogUsage = { virtualMachines: number; applications: number }
+
+export type Team = { id: string; name: string; description: string | null }
+export type TeamInput = Omit<Team, 'id'>
+/** The team that owns a VM or application. */
+export type TeamReference = Pick<Team, 'id' | 'name'>
+
 export type InstalledSoftware = {
   id: string
   productId: string
@@ -79,7 +89,7 @@ export type VirtualMachine = {
   zone: { id: string; name: string }
   environment: DeploymentEnvironment
   operatingSystem: { id: string; displayName: string; family: OsFamily; build: string | null }
-  owner: string | null
+  owner: TeamReference | null
   description: string | null
   software: InstalledSoftware[]
 }
@@ -90,7 +100,7 @@ export type RegisterVmInput = {
   environment: DeploymentEnvironment
   operatingSystemId: string
   operatingSystemBuild: string | null
-  owner: string | null
+  ownerId: string | null
   description: string | null
 }
 
@@ -106,7 +116,7 @@ export type VmSummary = {
   operatingSystemId: string
   operatingSystem: string
   operatingSystemBuild: string | null
-  owner: string | null
+  owner: TeamReference | null
   softwareCount: number
   /** For each product asked for with `versionsOf`: every version of it installed on this VM. */
   productVersions: Record<string, string[]>
@@ -192,7 +202,7 @@ export type Application = {
   id: string
   name: string
   zone: { id: string; name: string }
-  owner: string | null
+  owner: TeamReference | null
   description: string | null
   components: ApplicationComponent[]
   dependsOn: ApplicationReference[]
@@ -200,7 +210,7 @@ export type Application = {
   needsReview: boolean
   reviewReasons: ReviewReason[]
 }
-export type ApplicationInput = { name: string; zoneId: string; owner: string | null; description: string | null }
+export type ApplicationInput = { name: string; zoneId: string; ownerId: string | null; description: string | null }
 
 export const applicationSortFields = ['Name', 'Zone', 'Owner'] as const
 export type ApplicationSortField = (typeof applicationSortFields)[number]
@@ -210,7 +220,7 @@ export type ApplicationSummary = {
   name: string
   zoneId: string
   zoneName: string
-  owner: string | null
+  owner: TeamReference | null
   description: string | null
   componentCount: number
   needsReview: boolean
@@ -238,6 +248,6 @@ export type ApplicationImpact = { affected: AffectedApplication[] }
 
 export type VmImpact = {
   environment: DeploymentEnvironment
-  placed: (ApplicationReference & { components: { id: string; name: string; type: ComponentType; otherPlacements: number }[] })[]
+  placed: (ApplicationReference & { components: { id: string; name: string; type: ComponentType; /** Its other VMs in the same environment. */ othersInEnvironment: number }[] })[]
   indirect: AffectedApplication[]
 }

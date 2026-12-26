@@ -17,13 +17,14 @@ internal static class TestData
         string name = "web-01",
         AvailabilityZoneId? zone = null,
         OsCatalogEntryId? os = null,
-        DeploymentEnvironment environment = DeploymentEnvironment.Production) =>
+        DeploymentEnvironment environment = DeploymentEnvironment.Production,
+        TeamId? owner = null) =>
         VirtualMachine.Register(
             MachineName.Create(name),
             zone ?? AvailabilityZoneId.New(),
             environment,
             os ?? OsCatalogEntryId.New(),
             "20348.2849",
-            "Platform team",
+            owner,
             "Public web server");
 }

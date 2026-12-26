@@ -25,11 +25,11 @@ public class SearchEndpointTests(CmdbApiFactory factory) : IClassFixture<CmdbApi
         var elastic = await _api.CreateProductAsync("Elasticsearch", "Database", "Elastic");
         _rancher = await _api.CreateProductAsync("Rancher", "ContainerPlatform", "SUSE");
 
-        var es = ApiClient.Id(await _api.RegisterVmAsync("es-01", usZone, rhel, "Test", "Search team"));
+        var es = ApiClient.Id(await _api.RegisterVmAsync("es-01", usZone, rhel, "Test", await _api.CreateTeamAsync("Search team")));
         await _api.PostAsync($"/api/virtual-machines/{es}/software", new { productId = elastic, version = "8.15.0" });
         var k8s = ApiClient.Id(await _api.RegisterVmAsync("k8s-node-01", _ukZone, rhel, "Development", null));
         await _api.PostAsync($"/api/virtual-machines/{k8s}/software", new { productId = _rancher, version = "2.9.3" });
-        await _api.RegisterVmAsync("web-01", _ukZone, rhel, "Production", "Platform team");
+        await _api.RegisterVmAsync("web-01", _ukZone, rhel, "Production", await _api.CreateTeamAsync("Platform team"));
     }
 
     public Task DisposeAsync() => Task.CompletedTask;

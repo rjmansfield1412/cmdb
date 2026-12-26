@@ -15,6 +15,7 @@ describe('App shell', () => {
       'Zones',
       'Operating systems',
       'Products',
+      'Teams',
       'Audit log',
     ])
     expect(screen.getByText('Rob M')).toBeInTheDocument()

@@ -34,7 +34,7 @@ Dependencies point inwards. Architecture tests in `tests/` enforce the first two
 
 | Layer | Project | May depend on | Contains |
 | --- | --- | --- | --- |
-| Domain | `Cmdb.Domain` | nothing | Aggregates, entities, value objects, domain events, domain exceptions, repository interfaces for aggregate roots |
+| Domain | `Cmdb.Domain` | nothing | Aggregates, entities, value objects, domain exceptions, repository interfaces for aggregate roots |
 | Application | `Cmdb.Application` | Domain | Use cases (commands and queries), DTOs, ports such as search, validation |
 | Infrastructure | `Cmdb.Infrastructure` | Application, Domain | EF Core `DbContext`, mappings, repository implementations, provider selection (`Database:Provider`), one `DbContext` subclass and migrations folder per provider |
 | Api | `Cmdb.Api` | Application, Infrastructure (composition root only) | HTTP endpoints, auth, DI wiring |
@@ -42,8 +42,9 @@ Dependencies point inwards. Architecture tests in `tests/` enforce the first two
 Rules:
 
 - The domain has **no** framework references (no EF Core, no ASP.NET). Map persistence in Infrastructure with fluent configuration, not attributes.
-- Aggregates guard their invariants. State changes go through intention-revealing methods (`InstallComponent`, `Rename`), not public setters.
-- Use value objects for concepts with rules (`MachineName`, `SemanticVersion`-like `ComponentVersion`). They are immutable and validated on creation.
+- Aggregates guard their invariants. State changes go through intention-revealing methods (`InstallSoftware`, `Rename`), not public setters.
+- Use value objects for concepts with rules (`MachineName`, `SoftwareVersion`). They are immutable and validated on creation.
+- VMs and the applications they affect are saved in one transaction, not through events (`docs/adr/0001`).
 - One repository per aggregate root. No generic repository exposing `IQueryable`.
 - Controllers stay thin: translate HTTP to an application command or query and back.
 - Database-provider-specific code lives only in Infrastructure. Tests that touch persistence use SQLite (in-memory or a temp file).
@@ -51,7 +52,7 @@ Rules:
 
 ## Ubiquitous language
 
-Four bounded contexts: **Catalog** (`Cmdb.Domain.Catalog`, reference data administrators maintain), **Inventory** (`Cmdb.Domain.Inventory`, VMs, the applications on them and the zones they are in), **Identity** (`Cmdb.Domain.Identity`, the people who sign in) and **Audit** (`Cmdb.Domain.Audit`, who changed what). VMs and applications refer to catalogue entries, zones and each other only by id. Inventory and Catalog know nothing of Identity or Audit (an architecture test checks this); Audit refers to users by id.
+Four bounded contexts: **Catalog** (`Cmdb.Domain.Catalog`, reference data administrators maintain), **Inventory** (`Cmdb.Domain.Inventory`, VMs, the applications on them and the zones they are in), **Identity** (`Cmdb.Domain.Identity`, the people who sign in) and **Audit** (`Cmdb.Domain.Audit`, who changed what). VMs and applications refer to catalogue entries, teams, zones and each other only by id. Inventory and Catalog know nothing of Identity or Audit (an architecture test checks this); Audit refers to users by id.
 
 | Term | Meaning |
 | --- | --- |
@@ -67,7 +68,10 @@ Four bounded contexts: **Catalog** (`Cmdb.Domain.Catalog`, reference data admini
 | Product catalogue entry | `ProductCatalogEntry`: a non-OS software product (vendor, name, type). Catalog aggregate root, unique by name alone, ignoring case, whatever the vendor. |
 | Product type | Middleware, Runtime, Database, Application, ContainerPlatform or Other. |
 | Container platform | Product type for Kubernetes distributions such as SUSE Rancher, so "which VMs run Kubernetes?" is a filter. |
-| Installed software | A product catalogue entry installed on a VM at a free-text version, with an optional install path. Owned by the VM. The same product and version only once per VM. |
+| Team | `Team`: a group of people who own VMs and applications. Catalog aggregate root with a unique, case-insensitive name (`TeamName`) and an optional description. Who belongs to it isn't recorded yet. |
+| Owner | The team responsible for a VM or application. Optional, and never free text: a missing team is added to the catalogue first. |
+| Usage | How many VMs and applications refer to a catalogue entry, shown before it is edited. |
+| Installed software | A product catalogue entry installed on a VM at a free-text version (`SoftwareVersion`), with an optional install path. Owned by the VM. The same product and version only once per VM. |
 | Software inventory | A VM's OS plus all its installed software, like an SBOM. |
 | Application | `BusinessApplication`: Inventory aggregate root (the class name avoids the `Cmdb.Application` namespace). Belongs to one zone for good, and its name is unique there. The same application in three zones is three records sharing only a name. |
 | Component | A named part of an application, with a component type and an optional product. Owned by the application. |
@@ -76,18 +80,18 @@ Four bounded contexts: **Catalog** (`Cmdb.Domain.Catalog`, reference data admini
 | Endpoint | A URL that reaches a component in one environment, with an exposure and an optional site name (IIS site or Tomcat context). The VMs behind it are the component's placements in that environment. `EndpointUrl` ignores host case, default ports, a trailing slash and the case of percent-escapes; path case matters. |
 | Exposure | External (URL unique across the whole CMDB) or Internal (URL unique within the zone). |
 | Dependency | One application needing another in the same zone. Cycles are allowed. |
-| Review reason | What changed under an application (a VM deleted or moved to another environment, software uninstalled, a dependency deleted), when and who. |
+| Review reason | What changed under an application (a VM deleted or moved to another environment, software uninstalled, a dependency deleted), when and who. It says so when a component has no VMs left in the environment. |
 | Needs review | An application with at least one review reason. Marking as reviewed clears only the reasons the person was shown. |
 | Impact | What is affected if a VM or application fails, directly or through dependencies, with the shortest route to each. |
-| In use | A zone, OS entry or product that a VM or application references. Things in use cannot be deleted. |
+| In use | A zone, OS entry, product or team that a VM or application references. Things in use cannot be deleted. |
 | User | Identity aggregate root: someone who signs in. Unique `Username` (ignoring case), `DisplayName` (the username until SSO supplies one). Created on first sign-in. |
 | Signed-in user | Who is acting in a request, from the sign-in cookie (`ICurrentUser`). Until SSO exists, signing in trusts the username; the password never leaves the browser. |
 | Audit entry | Audit aggregate root, append-only: when, which user, action (SignedIn, SignedOut, Created, Updated, Deleted), item type, item id, item name at the time, the VM it belongs to, and a short summary. No old or new values yet. |
 | Audit log | All audit entries, newest first. Every change writes one entry in the same save as the change (`AuditRecorder`), plus one for each application it leaves needing review. Sign-ins and sign-outs are stored but not listed until there is an administrator role. |
-| VM history | A VM's own audit entries plus its installed software's. |
+| VM history | A VM's own audit entries plus its installed software's. Like an application's history, it can still be read after the item is deleted. |
 | View | A VM or application list's search, filters, sort, columns and page, kept in the page address so it can be bookmarked or shared. The VM list's column choice is also remembered in the browser. |
 
-Cross-aggregate rules are domain services backed by unique indexes and foreign keys: `CatalogRulesService` keeps catalogue entries unique; `InventoryRulesService` keeps machine and zone names unique, checks that a VM's references exist, and refuses to delete anything in use; `ApplicationRulesService` keeps application names and URLs unique, and checks that placements and dependencies stay in the zone. An application's `Version` row token is raised by any change inside the aggregate, so simultaneous edits conflict (409). Conflicts (taken names, things in use) throw `DomainConflictException`; other broken rules throw `DomainException`.
+Cross-aggregate rules are domain services backed by unique indexes and foreign keys: `CatalogRulesService` keeps catalogue entries and teams unique; `InventoryRulesService` keeps machine and zone names unique, checks that a VM's references exist, and refuses to delete anything in use; `ApplicationRulesService` keeps application names and URLs unique, and checks that placements and dependencies stay in the zone. An application's `Version` row token is raised by any change inside the aggregate, so simultaneous edits conflict (409). Conflicts (taken names, things in use) throw `DomainConflictException`; other broken rules throw `DomainException`.
 
 Add new terms here when a plan introduces them.
 
@@ -99,11 +103,14 @@ Routes live under `/api` (OpenAPI at `/openapi/v1.json` in Development). JSON is
 - `audit`: the audit log (`?user=&action=&itemType=&from=&to=&page=&pageSize=`).
 - `users`: everyone who has signed in, sorted by display name (for the audit log's person filter).
 - `zones`, `catalog/operating-systems`, `catalog/products` (filter `?type=`): list, get, create, update (PUT), delete. `zones/{id}/external-domain` (PUT) sets or clears the external domain.
-- `virtual-machines`: search (`?q=&zone=&environment=&os=&product=&productType=&sort=&descending=&page=&pageSize=`), get, register, delete, and one PUT per change: `/name`, `/environment`, `/operating-system`, `/details`.
+- `catalog/teams`: list, get, create, update (PUT), delete.
+- `catalog/operating-systems/{id}/usage` and `catalog/products/{id}/usage`: how many VMs and applications use it. The API edits an entry in use without asking, so screens read this first to warn people.
+- VMs and applications give `owner` as `{ id, name }` or null, and take `ownerId`.
+- `virtual-machines`: search (`?q=&zone=&environment=&owner=&os=&product=&productType=&sort=&descending=&page=&pageSize=`), get, register, delete, and one PUT per change: `/name`, `/environment`, `/operating-system`, `/details`.
 - `virtual-machines/{id}/software`: install (POST), update version and path (PUT `/{softwareId}`), uninstall (DELETE `/{softwareId}`).
-- `virtual-machines/{id}/history`: the VM history.
+- `virtual-machines/{id}/history`: the VM history, also after the VM is deleted. `applications/{id}/history` is the same.
 - `virtual-machines/{id}/impact` and `applications/{id}/impact`: what is affected. The API makes a change without asking, so screens read this first to warn people.
-- `applications`: search (`?q=&zone=&environment=&needsReview=&sort=&descending=&page=&pageSize=`), get, create, delete, PUT `/name` and `/details`, `/history`, `/review` (POST the reason ids), `/copies` (POST a zone; returns what was left out), `/dependencies`.
+- `applications`: search (`?q=&zone=&environment=&owner=&needsReview=&sort=&descending=&page=&pageSize=`), get, create, delete, PUT `/name` and `/details`, `/history`, `/review` (POST the reason ids), `/copies` (POST a zone; returns what was left out), `/dependencies`.
 - `applications/{id}/components`, and below each component `/placements` and `/endpoints`: add, change (PUT), remove.
 - Search with `versionsOf={productId}` (repeat, at most 10) adds `productVersions` to each row: every installed version of each chosen product, as a list.
 
@@ -111,7 +118,7 @@ Search matches every word as a case-insensitive substring of the VM's name, owne
 
 ## Roadmap
 
-Step 3 is plans 002 (API and search), 003 (users, audit log and API additions for the UI) and 004 (web UI). Step 4 adds applications: plan 005 is the back end, 006 the screens. Step 5 adds SSO, password checks and roles.
+Step 3 is plans 002 (API and search), 003 (users, audit log and API additions for the UI) and 004 (web UI). Step 4 adds applications: plan 005 is the back end, 006 the screens. Plan 007 makes owners teams and fixes gaps in the model. Step 5 adds SSO, password checks and roles.
 
 Tools to add later (Rob deferred these on 26 December 2026):
 
@@ -127,7 +134,7 @@ Tools to add later (Rob deferred these on 26 December 2026):
 - UI: Fluent UI (`@fluentui/react-components`), `react-router` for pages and view state in the address, TanStack Query for server data. Shared reference-data queries live in `web/src/app/queries.ts`; anything about VMs sits under the `vms` query key so one invalidation refreshes lists, pages, counts and history, and applications sit under `applications`. VMs and applications show each other, so after a change call `refreshInventory`, not one key.
 - Use `AppLink` for links inside the app, so they look like Fluent links and keep router behaviour.
 - Keep dialogs mounted and toggle `open`. Unmounting an open Fluent dialog can leave the rest of the page `aria-hidden`. To leave the page from inside a dialog, close it first and navigate with `afterDialogsClose`.
-- Shared building blocks are in `web/src/components/`: `Section` and `EditableSection` for page sections, `ComboBox` and the pickers on it (`ProductPicker`, `VmPicker`, `ApplicationPicker`), `Impact` for affected applications, `ConfirmDelete` for anything that needs a yes.
+- Shared building blocks are in `web/src/components/`: `Section` and `EditableSection` for page sections, `ComboBox` and the pickers on it (`ProductPicker`, `TeamPicker`, `VmPicker`, `ApplicationPicker`), `Impact` for affected applications, `ConfirmDelete` for anything that needs a yes, `UsageWarning` when editing a catalogue entry, `DeletedItem` for the address of something that is gone.
 - Warn before a change that affects applications: read the impact first, show it with `ImpactWarning`, and still allow the change if the list can't load.
 - Anything that hangs out of a dialog (a list, a menu) goes in a Fluent `Portal`; dialog content clips it. Never put a layout class on `FluentProvider`: Fluent copies it to every portal.
 - Drop-downs fed by the API use `QuerySelect` (loading and error states built in). Return addresses go through `safeReturnTo`.

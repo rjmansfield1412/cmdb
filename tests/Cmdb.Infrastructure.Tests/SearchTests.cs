@@ -1,3 +1,4 @@
+using Cmdb.Application.Catalog;
 using Cmdb.Application.Search;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
@@ -19,14 +20,19 @@ public sealed class SearchTests : IDisposable
     private readonly ProductCatalogEntry _elastic = ProductCatalogEntry.Create(new ProductDetails("Elastic", "Elasticsearch", ProductType.Database));
     private readonly ProductCatalogEntry _rancher = ProductCatalogEntry.Create(new ProductDetails("SUSE", "Rancher", ProductType.ContainerPlatform));
 
+    private readonly Team _platform = Team.Create(TeamName.Create("Platform team"), null);
+    private readonly Team _cache = Team.Create(TeamName.Create("cache team"), null);
+    private readonly Team _search = Team.Create(TeamName.Create("Search team"), null);
+
     public SearchTests()
     {
         using var db = _database.NewContext();
+        db.AddRange(_platform, _cache, _search, Team.Create(TeamName.Create("Idle team"), null));
         db.AddRange(_uk, _us, _windows, _rhel, _iis, _redis, _elastic, _rancher);
         db.AddRange(
-            Vm("web-01", _uk, DeploymentEnvironment.Production, _windows, "20348.2849", "Platform team", "Public web server", (_iis, "10.0")),
-            Vm("redis-01", _us, DeploymentEnvironment.Production, _rhel, "5.14.0-427.el9", "Cache team", null, (_redis, "7.2.4")),
-            Vm("es-01", _us, DeploymentEnvironment.Test, _rhel, null, "Search team", "Log search", (_elastic, "8.15.0")),
+            Vm("web-01", _uk, DeploymentEnvironment.Production, _windows, "20348.2849", _platform, "Public web server", (_iis, "10.0")),
+            Vm("redis-01", _us, DeploymentEnvironment.Production, _rhel, "5.14.0-427.el9", _cache, null, (_redis, "7.2.4")),
+            Vm("es-01", _us, DeploymentEnvironment.Test, _rhel, null, _search, "Log search", (_elastic, "8.15.0")),
             Vm("k8s-node-01", _uk, DeploymentEnvironment.Development, _rhel, null, null, null, (_rancher, "2.9.3"), (_redis, "7.0")));
         db.SaveChanges();
     }
@@ -34,13 +40,13 @@ public sealed class SearchTests : IDisposable
     public void Dispose() => _database.Dispose();
 
     private static VirtualMachine Vm(
-        string name, AvailabilityZone zone, DeploymentEnvironment environment, OsCatalogEntry os, string? build, string? owner, string? description,
+        string name, AvailabilityZone zone, DeploymentEnvironment environment, OsCatalogEntry os, string? build, Team? owner, string? description,
         params (ProductCatalogEntry Product, string Version)[] software)
     {
-        var vm = VirtualMachine.Register(MachineName.Create(name), zone.Id, environment, os.Id, build, owner, description);
+        var vm = VirtualMachine.Register(MachineName.Create(name), zone.Id, environment, os.Id, build, owner?.Id, description);
         foreach (var (product, version) in software)
         {
-            vm.InstallSoftware(new SoftwareInstallation(product.Id, ComponentVersion.Create(version), null));
+            vm.InstallSoftware(new SoftwareInstallation(product.Id, SoftwareVersion.Create(version), null));
         }
 
         return vm;
@@ -50,6 +56,7 @@ public sealed class SearchTests : IDisposable
         string[][]? terms = null,
         AvailabilityZoneId[]? zones = null,
         DeploymentEnvironment[]? environments = null,
+        TeamId[]? owners = null,
         OsCatalogEntryId[]? os = null,
         ProductCatalogEntryId[]? products = null,
         ProductType[]? productTypes = null,
@@ -58,7 +65,7 @@ public sealed class SearchTests : IDisposable
         bool descending = false,
         int page = 1,
         int pageSize = 50) =>
-        new(terms ?? [], zones ?? [], environments ?? [], os ?? [], products ?? [], productTypes ?? [], versionsOf ?? [], sort, descending, page, pageSize);
+        new(terms ?? [], zones ?? [], environments ?? [], owners ?? [], os ?? [], products ?? [], productTypes ?? [], versionsOf ?? [], sort, descending, page, pageSize);
 
     private async Task<string[]> NamesAsync(VirtualMachineSearchCriteria criteria)
     {
@@ -121,6 +128,26 @@ public sealed class SearchTests : IDisposable
     [Fact]
     public async Task Filter_by_product_type_finds_container_platforms() =>
         Assert.Equal(["k8s-node-01"], await NamesAsync(Criteria(productTypes: [ProductType.ContainerPlatform])));
+
+    [Fact]
+    public async Task Filter_by_owner_and_rows_carry_the_team()
+    {
+        Assert.Equal(["es-01", "web-01"], await NamesAsync(Criteria(owners: [_platform.Id, _search.Id])));
+
+        await using var db = _database.NewContext();
+        var rows = (await new EfVirtualMachineSearch(db).SearchAsync(Criteria())).Items;
+        Assert.Equal(new TeamReferenceDto(_platform.Id.Value, "Platform team"), rows.Single(r => r.Name == "web-01").Owner);
+        Assert.Null(rows.Single(r => r.Name == "k8s-node-01").Owner);
+    }
+
+    [Fact]
+    public async Task Only_teams_that_own_a_vm_are_in_the_vocabulary()
+    {
+        await using var db = _database.NewContext();
+        var values = await new EfSearchVocabulary(db).GetValuesAsync();
+        Assert.Contains("Platform team", values);
+        Assert.DoesNotContain("Idle team", values);
+    }
 
     [Fact]
     public async Task Filters_and_terms_combine() =>
@@ -189,7 +216,14 @@ public sealed class SearchTests : IDisposable
     [Fact]
     public async Task Matching_ignores_case_of_accented_letters()
     {
-        await AddVmAsync(Vm("hr-01", _uk, DeploymentEnvironment.Production, _windows, null, "José Müller", "Gehälter und Lohn", (_iis, "10.0")));
+        var jose = Team.Create(TeamName.Create("José Müller"), null);
+        await using (var db = _database.NewContext())
+        {
+            db.Add(jose);
+            await db.SaveChangesAsync();
+        }
+
+        await AddVmAsync(Vm("hr-01", _uk, DeploymentEnvironment.Production, _windows, null, jose, "Gehälter und Lohn", (_iis, "10.0")));
 
         Assert.Equal(["hr-01"], await FindAsync("MÜLLER"));
         Assert.Equal(["hr-01"], await FindAsync("GEHÄLTER"));
@@ -236,7 +270,7 @@ public sealed class SearchTests : IDisposable
         await using (var db = _database.NewContext())
         {
             var vm = (await db.VirtualMachines.Include(v => v.InstalledSoftware).SingleAsync(v => v.Name == MachineName.Create("redis-01")));
-            vm.InstallSoftware(new SoftwareInstallation(_redis.Id, ComponentVersion.Create("6.2"), null));
+            vm.InstallSoftware(new SoftwareInstallation(_redis.Id, SoftwareVersion.Create("6.2"), null));
             await db.SaveChangesAsync();
         }
 

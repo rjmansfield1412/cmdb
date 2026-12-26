@@ -1,4 +1,5 @@
 using Cmdb.Application.Applications;
+using Cmdb.Application.Catalog;
 using Cmdb.Application.Search;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
@@ -15,7 +16,7 @@ namespace Cmdb.Infrastructure.Search;
 
 /// <summary>
 /// VM search with provider-neutral LINQ: every term is a case-insensitive substring match over the VM's own
-/// fields, its OS entry, its installed software, and the applications and URLs it serves. Upper-case shadow columns are used where they exist;
+/// fields, its owner, its OS entry, its installed software, and the applications and URLs it serves. Upper-case shadow columns are used where they exist;
 /// other text is upper-cased in the query (on SQLite with <see cref="Persistence.Sqlite.SqliteFunctions"/>, so
 /// accented letters fold too). A provider with a better text engine can replace this class.
 /// </summary>
@@ -38,6 +39,8 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
             from v in vms
             join z in db.AvailabilityZones on v.AvailabilityZoneId equals z.Id
             join o in db.OsCatalog on v.OperatingSystemId equals o.Id
+            join t in db.Teams on v.OwnerId equals (TeamId?)t.Id into owners
+            from t in owners.DefaultIfEmpty()
             select new Row
             {
                 Id = v.Id,
@@ -59,8 +62,9 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
                 OsSortMinorLength = o.MinorVersion == null ? 0 : o.MinorVersion.Length,
                 OsSortMinor = o.MinorVersion,
                 Build = v.OperatingSystemBuild,
-                Owner = v.Owner,
-                OwnerSort = v.Owner == null ? null : v.Owner.ToUpper(),
+                OwnerId = v.OwnerId,
+                OwnerName = t == null ? null : t.Name,
+                OwnerSort = t == null ? null : EF.Property<string>(t, CmdbDbContext.NormalizedName),
                 SoftwareCount = v.InstalledSoftware.Count(),
             };
 
@@ -75,7 +79,7 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
         var applications = await LoadApplicationsAsync(page.Select(r => r.Id).ToList(), cancellationToken).ConfigureAwait(false);
         var items = page
             .Select(r => new VirtualMachineSummaryDto(
-                r.Id.Value, r.Name.Value, r.ZoneId.Value, r.ZoneName.Value, r.Environment, r.Os.Id.Value, r.Os.DisplayName, r.Build, r.Owner, r.SoftwareCount,
+                r.Id.Value, r.Name.Value, r.ZoneId.Value, r.ZoneName.Value, r.Environment, r.Os.Id.Value, r.Os.DisplayName, r.Build, r.OwnerId is { } owner ? new TeamReferenceDto(owner.Value, r.OwnerName!.Value) : null, r.SoftwareCount,
                 VersionsFor(r.Id, criteria.VersionsOf, versions),
                 applications[r.Id].ToList()))
             .ToList();
@@ -139,6 +143,12 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
             vms = vms.Where(v => environments.Contains(v.Environment));
         }
 
+        if (criteria.Owners.Count > 0)
+        {
+            var owners = criteria.Owners.Select(id => (TeamId?)id).ToList();
+            vms = vms.Where(v => owners.Contains(v.OwnerId));
+        }
+
         if (criteria.OperatingSystems.Count > 0)
         {
             var os = criteria.OperatingSystems.ToList();
@@ -170,6 +180,10 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
                 (o.Edition != null && o.Edition.ToUpper().Contains(a))))
             .Select(o => o.Id);
 
+        var matchingOwners = db.Teams
+            .Where(t => alternatives.Any(a => EF.Property<string>(t, CmdbDbContext.NormalizedName).Contains(a)))
+            .Select(t => (TeamId?)t.Id);
+
         var matchingProducts = db.ProductCatalog
             .Where(p => alternatives.Any(a =>
                 p.Name.ToUpper().Contains(a) ||
@@ -198,9 +212,9 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
             behindMatchingUrls.Contains(v.Id) ||
             alternatives.Any(a =>
                 EF.Property<string>(v, CmdbDbContext.NormalizedName).Contains(a) ||
-                (v.Owner != null && v.Owner.ToUpper().Contains(a)) ||
                 (v.Description != null && v.Description.ToUpper().Contains(a)) ||
                 (v.OperatingSystemBuild != null && v.OperatingSystemBuild.ToUpper().Contains(a))) ||
+            matchingOwners.Contains(v.OwnerId) ||
             matchingOs.Contains(v.OperatingSystemId) ||
             v.InstalledSoftware.Any(s =>
                 matchingProducts.Contains(s.ProductId) ||
@@ -266,7 +280,9 @@ internal sealed class EfVirtualMachineSearch(CmdbDbContext db) : IVirtualMachine
 
         public string? Build { get; init; }
 
-        public string? Owner { get; init; }
+        public TeamId? OwnerId { get; init; }
+
+        public TeamName? OwnerName { get; init; }
 
         public string? OwnerSort { get; init; }
 

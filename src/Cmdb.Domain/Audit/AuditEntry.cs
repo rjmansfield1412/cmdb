@@ -31,6 +31,7 @@ public enum AuditItemType
     OsCatalogEntry = 5,
     ProductCatalogEntry = 6,
     Application = 7,
+    Team = 8,
 }
 
 /// <summary>
@@ -41,7 +42,9 @@ public enum AuditItemType
 public sealed class AuditEntry : AggregateRoot<AuditEntryId>
 {
     public const int ItemNameMaxLength = 400;
-    public const int SummaryMaxLength = 500;
+
+    /// <summary>Room for "Renamed from X to Y" with the two longest catalogue names.</summary>
+    public const int SummaryMaxLength = 700;
 
     private AuditEntry(AuditEntryId id)
         : base(id)

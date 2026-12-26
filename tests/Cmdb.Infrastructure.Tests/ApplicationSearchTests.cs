@@ -1,3 +1,4 @@
+using Cmdb.Application.Catalog;
 using Cmdb.Application.Search;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
@@ -19,6 +20,9 @@ public sealed class ApplicationSearchTests : IDisposable
     private readonly AvailabilityZone _eu = AvailabilityZone.Create(AvailabilityZoneName.Create("EU"), null);
     private readonly AvailabilityZone _us = AvailabilityZone.Create(AvailabilityZoneName.Create("US West"), null);
 
+    private readonly Team _jose = Team.Create(TeamName.Create("José Müller"), null);
+    private readonly Team _platform = Team.Create(TeamName.Create("Platform"), null);
+
     public ApplicationSearchTests()
     {
         var os = OsCatalogEntry.Create(new OsReleaseDetails(OsFamily.Linux, "Red Hat", "RHEL", null, "9", null, null));
@@ -29,10 +33,10 @@ public sealed class ApplicationSearchTests : IDisposable
             Vm("eu-prod", _eu, DeploymentEnvironment.Production), Vm("eu-test", _eu, DeploymentEnvironment.Test),
             Vm("us-prod", _us, DeploymentEnvironment.Production), Vm("idle", _eu, DeploymentEnvironment.Production));
 
-        BusinessApplication App(string name, AvailabilityZone zone, string? owner = null, string? description = null) =>
-            BusinessApplication.Create(ApplicationName.Create(name), zone.Id, owner, description);
-        var elastic = App("Elastic", _eu, "Platform", "Shared search");
-        var dta = App("DTA", _eu, "José Müller");
+        BusinessApplication App(string name, AvailabilityZone zone, Team? owner = null, string? description = null) =>
+            BusinessApplication.Create(ApplicationName.Create(name), zone.Id, owner?.Id, description);
+        var elastic = App("Elastic", _eu, _platform, "Shared search");
+        var dta = App("DTA", _eu, _jose);
         var web = dta.AddComponent("Front end", ComponentType.Web, redis.Id);
         dta.PlaceComponent(web, prod.Id, null);
         dta.PlaceComponent(web, test.Id, null);
@@ -43,7 +47,7 @@ public sealed class ApplicationSearchTests : IDisposable
         usDta.PlaceComponent(usDta.AddComponent("Gehälter", ComponentType.Web, null), usVm.Id, null);
 
         using var db = _database.NewContext();
-        db.AddRange(_eu, _us, os, redis, prod, test, usVm, idle, elastic, dta, usDta);
+        db.AddRange(_jose, _platform, _eu, _us, os, redis, prod, test, usVm, idle, elastic, dta, usDta);
         db.SaveChanges();
     }
 
@@ -82,6 +86,7 @@ public sealed class ApplicationSearchTests : IDisposable
         Assert.Equal(["DTA (US West)"], await AppsAsync(new ApplicationSearchQuery(Zones: [_us.Id.Value])));
         Assert.Equal(["DTA (EU)"], await AppsAsync(new ApplicationSearchQuery(Environments: [DeploymentEnvironment.Test])));
         Assert.Equal(["DTA (EU)", "DTA (US West)"], await AppsAsync(new ApplicationSearchQuery(Environments: [DeploymentEnvironment.Production])));
+        Assert.Equal(["Elastic (EU)"], await AppsAsync(new ApplicationSearchQuery(Owners: [_platform.Id.Value])));
         Assert.Equal(["DTA (EU)"], await AppsAsync(new ApplicationSearchQuery(NeedsReview: true)));
         Assert.Equal(["DTA (US West)", "Elastic (EU)"], await AppsAsync(new ApplicationSearchQuery(NeedsReview: false)));
         Assert.Equal(["DTA (EU)", "Elastic (EU)", "DTA (US West)"], await AppsAsync(new ApplicationSearchQuery(Sort: ApplicationSortField.Zone)));
@@ -93,9 +98,9 @@ public sealed class ApplicationSearchTests : IDisposable
     public async Task Rows_carry_what_a_list_shows()
     {
         await using var db = _database.NewContext();
-        var row = (await new EfApplicationSearch(db).SearchAsync(new ApplicationSearchCriteria([["MÜLLER"]], [], [], null, ApplicationSortField.Name, false, 1, 50))).Items.Single();
+        var row = (await new EfApplicationSearch(db).SearchAsync(new ApplicationSearchCriteria([["MÜLLER"]], [], [], [], null, ApplicationSortField.Name, false, 1, 50))).Items.Single();
 
-        Assert.Equal(("DTA", "EU", "José Müller", 1, true), (row.Name, row.ZoneName, row.Owner, row.ComponentCount, row.NeedsReview));
+        Assert.Equal(("DTA", "EU", new TeamReferenceDto(_jose.Id.Value, "José Müller"), 1, true), (row.Name, row.ZoneName, row.Owner, row.ComponentCount, row.NeedsReview));
     }
 
     [Theory]

@@ -1,4 +1,6 @@
+using Cmdb.Application.Catalog;
 using Cmdb.Application.Search;
+using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 using Cmdb.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +12,7 @@ namespace Cmdb.Infrastructure.Search;
 
 /// <summary>
 /// Application search with provider-neutral LINQ: every term is a case-insensitive substring match over the
-/// application's own fields, its component names, the products they use and its URLs.
+/// application's own fields, its owner, its component names, the products they use and its URLs.
 /// </summary>
 internal sealed class EfApplicationSearch(CmdbDbContext db) : IApplicationSearch
 {
@@ -26,6 +28,8 @@ internal sealed class EfApplicationSearch(CmdbDbContext db) : IApplicationSearch
         var rows =
             from a in applications
             join z in db.AvailabilityZones on a.AvailabilityZoneId equals z.Id
+            join t in db.Teams on a.OwnerId equals (TeamId?)t.Id into owners
+            from t in owners.DefaultIfEmpty()
             select new Row
             {
                 Id = a.Id,
@@ -34,8 +38,9 @@ internal sealed class EfApplicationSearch(CmdbDbContext db) : IApplicationSearch
                 ZoneId = z.Id,
                 ZoneName = z.Name,
                 ZoneSortName = EF.Property<string>(z, CmdbDbContext.NormalizedName),
-                Owner = a.Owner,
-                OwnerSort = a.Owner == null ? null : a.Owner.ToUpper(),
+                OwnerId = a.OwnerId,
+                OwnerName = t == null ? null : t.Name,
+                OwnerSort = t == null ? null : EF.Property<string>(t, CmdbDbContext.NormalizedName),
                 Description = a.Description,
                 ComponentCount = a.Components.Count(),
                 NeedsReview = a.ReviewReasons.Any(),
@@ -49,7 +54,7 @@ internal sealed class EfApplicationSearch(CmdbDbContext db) : IApplicationSearch
             .ConfigureAwait(false);
         return new SearchPage<ApplicationSummaryDto>(
             page.Select(r => new ApplicationSummaryDto(
-                r.Id.Value, r.Name.Value, r.ZoneId.Value, r.ZoneName.Value, r.Owner, r.Description, r.ComponentCount, r.NeedsReview)).ToList(),
+                r.Id.Value, r.Name.Value, r.ZoneId.Value, r.ZoneName.Value, r.OwnerId is { } owner ? new TeamReferenceDto(owner.Value, r.OwnerName!.Value) : null, r.Description, r.ComponentCount, r.NeedsReview)).ToList(),
             total);
     }
 
@@ -69,6 +74,12 @@ internal sealed class EfApplicationSearch(CmdbDbContext db) : IApplicationSearch
                 c.Placements.Any(p => db.VirtualMachines.Any(v => v.Id == p.VirtualMachineId && environments.Contains(v.Environment)))));
         }
 
+        if (criteria.Owners.Count > 0)
+        {
+            var owners = criteria.Owners.Select(id => (TeamId?)id).ToList();
+            applications = applications.Where(a => owners.Contains(a.OwnerId));
+        }
+
         return criteria.NeedsReview is { } needsReview
             ? applications.Where(a => a.ReviewReasons.Any() == needsReview)
             : applications;
@@ -78,13 +89,17 @@ internal sealed class EfApplicationSearch(CmdbDbContext db) : IApplicationSearch
     {
         var products = db.ProductCatalog
             .Where(p => alternatives.Any(t => p.Name.ToUpper().Contains(t) || (p.Vendor != null && p.Vendor.ToUpper().Contains(t))))
-            .Select(p => (Domain.Catalog.ProductCatalogEntryId?)p.Id);
+            .Select(p => (ProductCatalogEntryId?)p.Id);
+
+        var owners = db.Teams
+            .Where(o => alternatives.Any(t => EF.Property<string>(o, CmdbDbContext.NormalizedName).Contains(t)))
+            .Select(o => (TeamId?)o.Id);
 
         return applications.Where(a =>
             alternatives.Any(t =>
                 EF.Property<string>(a, CmdbDbContext.NormalizedName).Contains(t) ||
-                (a.Owner != null && a.Owner.ToUpper().Contains(t)) ||
                 (a.Description != null && a.Description.ToUpper().Contains(t))) ||
+            owners.Contains(a.OwnerId) ||
             a.Components.Any(c =>
                 products.Contains(c.ProductId) ||
                 alternatives.Any(t => EF.Property<string>(c, CmdbDbContext.NormalizedComponentName).Contains(t)) ||
@@ -116,7 +131,9 @@ internal sealed class EfApplicationSearch(CmdbDbContext db) : IApplicationSearch
 
         public string ZoneSortName { get; init; } = string.Empty;
 
-        public string? Owner { get; init; }
+        public TeamId? OwnerId { get; init; }
+
+        public TeamName? OwnerName { get; init; }
 
         public string? OwnerSort { get; init; }
 

@@ -198,8 +198,9 @@ public class ReferenceDataEndpointTests(CmdbApiFactory factory) : IClassFixture<
             new HashSet<string>
             {
                 "/api/zones", "/api/zones/{id}", "/api/zones/{id}/external-domain",
-                "/api/catalog/operating-systems", "/api/catalog/operating-systems/{id}",
-                "/api/catalog/products", "/api/catalog/products/{id}",
+                "/api/catalog/operating-systems", "/api/catalog/operating-systems/{id}", "/api/catalog/operating-systems/{id}/usage",
+                "/api/catalog/teams", "/api/catalog/teams/{id}",
+                "/api/catalog/products", "/api/catalog/products/{id}", "/api/catalog/products/{id}/usage",
                 "/api/virtual-machines", "/api/virtual-machines/{id}",
                 "/api/virtual-machines/{id}/name", "/api/virtual-machines/{id}/environment",
                 "/api/virtual-machines/{id}/operating-system", "/api/virtual-machines/{id}/details",

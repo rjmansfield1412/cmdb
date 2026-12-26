@@ -54,6 +54,8 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
 
     public DbSet<BusinessApplication> Applications => Set<BusinessApplication>();
 
+    public DbSet<Team> Teams => Set<Team>();
+
     public DbSet<User> Users => Set<User>();
 
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
@@ -107,6 +109,7 @@ public abstract class CmdbDbContext(DbContextOptions options) : DbContext(option
         Stamp<OsCatalogEntry>(NormalizedKey, entry => entry.UniqueKey);
         Stamp<ProductCatalogEntry>(NormalizedKey, entry => entry.UniqueKey);
         Stamp<InstalledSoftware>(NormalizedVersion, installed => installed.Version.Normalized);
+        Stamp<Team>(NormalizedName, team => team.Name.Normalized);
         Stamp<User>(NormalizedName, user => user.Username.Normalized);
         Stamp<BusinessApplication>(NormalizedName, application => application.Name.Normalized);
         Stamp<ApplicationComponent>(NormalizedComponentName, component => component.NormalizedName);

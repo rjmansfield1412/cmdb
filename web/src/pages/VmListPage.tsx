@@ -19,7 +19,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { environments, productTypeLabels, productTypes, type Product, type VmSummary } from '../api/types'
 import { searchVirtualMachines } from '../api/virtualMachines'
-import { useOperatingSystems, useProducts, useZones, vmsKey } from '../app/queries'
+import { useOperatingSystems, useProducts, useTeams, useZones, vmsKey } from '../app/queries'
 import { usePageTitle } from '../app/usePageTitle'
 import { useSearchText } from '../app/useSearchText'
 import { ColumnPicker } from '../components/ColumnPicker'
@@ -73,7 +73,7 @@ function Cell({ row, column }: { row: VmSummary; column: ColumnKey }) {
     case 'build':
       return row.operatingSystemBuild
     case 'owner':
-      return row.owner
+      return row.owner?.name
     case 'software':
       return row.softwareCount
     case 'applications':
@@ -99,6 +99,7 @@ export function VmListPage() {
   const zones = useZones()
   const operatingSystems = useOperatingSystems()
   const products = useProducts()
+  const teams = useTeams()
 
   const update = (change: Partial<VmView>, replace = false) => {
     const next = { ...view, page: 1, ...change }
@@ -112,6 +113,7 @@ export function VmListPage() {
     q: view.q.trim() || undefined,
     zone: view.zone,
     environment: view.environment,
+    owner: view.owner,
     os: view.os,
     product: view.product,
     productType: view.productType,
@@ -134,7 +136,7 @@ export function VmListPage() {
   }
   const sortOf = (column: ColumnKey) => vmColumns.find((c) => c.key === column && 'sort' in c)
 
-  const filtered = Boolean(view.q.trim() || view.zone || view.environment || view.os || view.product || view.productType)
+  const filtered = Boolean(view.q.trim() || view.zone || view.environment || view.owner || view.os || view.product || view.productType)
 
   return (
     <section>
@@ -177,6 +179,15 @@ export function VmListPage() {
           </Select>
         </Field>
         <QuerySelect
+          label="Owner"
+          className={styles.filter}
+          query={teams}
+          value={view.owner ?? ''}
+          emptyOption="Any owner"
+          option={(t) => ({ value: t.id, label: t.name })}
+          onChange={(v) => update({ owner: v || undefined })}
+        />
+        <QuerySelect
           label="Operating system"
           className={styles.filter}
           query={operatingSystems}
@@ -210,7 +221,7 @@ export function VmListPage() {
             icon={<DismissRegular />}
             onClick={() => {
               setText('')
-              update({ q: '', zone: undefined, environment: undefined, os: undefined, product: undefined, productType: undefined })
+              update({ q: '', zone: undefined, environment: undefined, owner: undefined, os: undefined, product: undefined, productType: undefined })
             }}
           >
             Clear filters

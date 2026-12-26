@@ -1,4 +1,5 @@
 using Cmdb.Application.Applications;
+using Cmdb.Application.Catalog;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
 
@@ -23,6 +24,7 @@ public sealed record VirtualMachineSearchCriteria(
     IReadOnlyList<IReadOnlyList<string>> Terms,
     IReadOnlyList<AvailabilityZoneId> Zones,
     IReadOnlyList<DeploymentEnvironment> Environments,
+    IReadOnlyList<TeamId> Owners,
     IReadOnlyList<OsCatalogEntryId> OperatingSystems,
     IReadOnlyList<ProductCatalogEntryId> Products,
     IReadOnlyList<ProductType> ProductTypes,
@@ -46,7 +48,7 @@ public sealed record VirtualMachineSummaryDto(
     Guid OperatingSystemId,
     string OperatingSystem,
     string? OperatingSystemBuild,
-    string? Owner,
+    TeamReferenceDto? Owner,
     int SoftwareCount,
     IReadOnlyDictionary<Guid, IReadOnlyList<string>> ProductVersions,
     IReadOnlyList<ApplicationReferenceDto> Applications);

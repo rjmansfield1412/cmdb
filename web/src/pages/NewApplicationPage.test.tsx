@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { fakeApi, problem } from '../test/fakeApi'
 import { currentLocation, renderApp } from '../test/renderApp'
-import { application, referenceRoutes, zoneEast } from '../test/sampleData'
+import { application, referenceRoutes, tenantTeam, zoneEast } from '../test/sampleData'
 
 describe('New application', () => {
   it('creates an application and opens its page', async () => {
@@ -12,11 +12,11 @@ describe('New application', () => {
     await user.type(await screen.findByLabelText(/^name/i), ' DTA ')
     await screen.findByRole('option', { name: 'US-East' })
     await user.selectOptions(screen.getByLabelText(/zone/i), 'US-East')
-    await user.type(screen.getByLabelText(/owner/i), 'Tenant team')
+    await user.type(screen.getByLabelText(/owner/i), 'tenant TEAM')
     await user.click(screen.getByRole('button', { name: 'Create application' }))
 
     await waitFor(() => expect(currentLocation()).toBe(`/applications/${application().id}`))
-    expect(api.callsTo('POST /api/applications')[0].body).toEqual({ name: 'DTA', zoneId: zoneEast.id, owner: 'Tenant team', description: null })
+    expect(api.callsTo('POST /api/applications')[0].body).toEqual({ name: 'DTA', zoneId: zoneEast.id, ownerId: tenantTeam.id, description: null })
   })
 
   it('asks for a name and a zone before sending', async () => {

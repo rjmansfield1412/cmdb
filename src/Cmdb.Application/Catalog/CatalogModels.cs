@@ -36,6 +36,32 @@ public sealed record ProductDto(Guid Id, string? Vendor, string Name, ProductTyp
     internal static ProductDto From(ProductCatalogEntry entry) => new(entry.Id.Value, entry.Vendor, entry.Name, entry.Type);
 }
 
+/// <summary>How many virtual machines and applications refer to a catalogue entry, to warn people before they edit it.</summary>
+public sealed record CatalogUsageDto(int VirtualMachines, int Applications);
+
+public sealed record TeamDto(Guid Id, string Name, string? Description)
+{
+    internal static TeamDto From(Team team) => new(team.Id.Value, team.Name.Value, team.Description);
+}
+
+/// <summary>The team that owns a virtual machine or application.</summary>
+public sealed record TeamReferenceDto(Guid Id, string Name)
+{
+    internal static async Task<TeamReferenceDto?> ReadAsync(ITeamRepository teams, TeamId? ownerId, CancellationToken cancellationToken)
+    {
+        if (ownerId is not { } id)
+        {
+            return null;
+        }
+
+        var team = await teams.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+        return new TeamReferenceDto(id.Value, team?.Name.Value ?? id.ToString());
+    }
+}
+
+/// <summary>The fields a user supplies when creating or editing a team.</summary>
+public sealed record TeamInput(string? Name, string? Description);
+
 /// <summary>The fields a user supplies when creating or editing a product catalogue entry.</summary>
 public sealed record ProductInput(string? Vendor, string? Name, ProductType Type)
 {

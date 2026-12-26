@@ -15,6 +15,10 @@ public sealed class ProductsController(ProductCatalogService products) : Control
     [HttpGet("{id:guid}")]
     public Task<ProductDto> Get(Guid id, CancellationToken cancellationToken) => products.GetAsync(id, cancellationToken);
 
+    /// <summary>How many VMs and applications use the product. Read it before an edit, to warn people.</summary>
+    [HttpGet("{id:guid}/usage")]
+    public Task<CatalogUsageDto> Usage(Guid id, CancellationToken cancellationToken) => products.GetUsageAsync(id, cancellationToken);
+
     [HttpPost]
     public async Task<ActionResult<ProductDto>> Create(ProductInput input, CancellationToken cancellationToken)
     {

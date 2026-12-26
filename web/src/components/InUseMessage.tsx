@@ -7,7 +7,7 @@ import { applicationsKey, vmsKey } from '../app/queries'
 import { afterDialogsClose } from '../lib/afterDialogsClose'
 import { counted, joinWords } from '../lib/words'
 
-export type InUseFilter = { zone: string } | { os: string } | { product: string }
+export type InUseFilter = { zone: string } | { os: string } | { product: string } | { owner: string }
 
 /** A link inside a dialog: following it first closes the dialog (`onLeave`) and only then changes page. */
 function LeavingLink({ to, onLeave, children }: { to: string; onLeave: () => void; children: string }) {
@@ -29,27 +29,29 @@ function LeavingLink({ to, onLeave, children }: { to: string; onLeave: () => voi
   )
 }
 
-/** Says how many VMs, and for a zone how many applications, use something that could not be deleted, with links to them. */
+/** Says how many VMs, and for a zone or team how many applications, use something that could not be deleted, with links to them. */
 export function InUseMessage({ filter, message, onLeave }: { filter: InUseFilter; message: string; onLeave: () => void }) {
-  const zone = 'zone' in filter ? filter.zone : undefined
+  // Applications can be searched by zone and by owner only.
+  const applicationFilter = 'zone' in filter || 'owner' in filter ? filter : undefined
   const vms = useQuery({
     queryKey: [...vmsKey, 'count', filter],
     queryFn: ({ signal }) => searchVirtualMachines({ ...filter, pageSize: 1 }, signal),
     select: (result) => result.totalCount,
   })
   const applications = useQuery({
-    queryKey: [...applicationsKey, 'count', zone],
-    queryFn: ({ signal }) => searchApplications({ zone, pageSize: 1 }, signal),
+    queryKey: [...applicationsKey, 'count', applicationFilter],
+    queryFn: ({ signal }) => searchApplications({ ...applicationFilter, pageSize: 1 }, signal),
     select: (result) => result.totalCount,
-    enabled: zone !== undefined,
+    enabled: applicationFilter !== undefined,
   })
   const [key, value] = Object.entries(filter)[0]
 
   const uses = [
     { count: vms.data ?? 0, noun: 'virtual machine', to: `/virtual-machines?${key}=${encodeURIComponent(value)}` },
-    { count: applications.data ?? 0, noun: 'application', to: `/applications?zone=${encodeURIComponent(value)}` },
+    { count: applications.data ?? 0, noun: 'application', to: `/applications?${key}=${encodeURIComponent(value)}` },
   ].filter((u) => u.count > 0)
   const total = uses.reduce((sum, u) => sum + u.count, 0)
+  const what = joinWords(uses.map((u) => counted(u.count, u.noun)))
   // Component products can't be searched for, but a refusal with no VM behind it can only come from one.
   const onlyComponents = 'product' in filter && vms.data === 0
 
@@ -60,7 +62,9 @@ export function InUseMessage({ filter, message, onLeave }: { filter: InUseFilter
         {onlyComponents
           ? "It can't be deleted: no virtual machine has it installed, but an application component uses it."
           : total > 0
-            ? `It can't be deleted: ${joinWords(uses.map((u) => counted(u.count, u.noun)))} ${total === 1 ? 'uses' : 'use'} it. `
+            ? 'owner' in filter
+              ? `It can't be deleted: it owns ${what}. Change the owner there first. `
+              : `It can't be deleted: ${what} ${total === 1 ? 'uses' : 'use'} it. `
             : message}
         {'product' in filter && total > 0 && 'Application components may use it too. '}
         {uses.map((u, index) => (

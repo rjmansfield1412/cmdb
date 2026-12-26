@@ -9,6 +9,7 @@ describe('VM list view in the address', () => {
     expect(view).toEqual({
       q: '',
       zone: undefined,
+      owner: undefined,
       environment: undefined,
       os: undefined,
       product: undefined,
@@ -24,6 +25,7 @@ describe('VM list view in the address', () => {
     const view: VmView = {
       q: 'redis prod',
       zone: id,
+      owner: id,
       environment: 'Production',
       os: id,
       product: id,

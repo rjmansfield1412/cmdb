@@ -20,6 +20,8 @@ internal static class Converters
 
     public static readonly ValueConverter<ProductCatalogEntryId, Guid> ProductCatalogEntryId = new(id => id.Value, value => new ProductCatalogEntryId(value));
 
+    public static readonly ValueConverter<TeamId, Guid> TeamId = new(id => id.Value, value => new TeamId(value));
+
     public static readonly ValueConverter<UserId, Guid> UserId = new(id => id.Value, value => new UserId(value));
 
     public static readonly ValueConverter<AuditEntryId, Guid> AuditEntryId = new(id => id.Value, value => new AuditEntryId(value));
@@ -40,13 +42,15 @@ internal static class Converters
 
     public static readonly ValueConverter<ExternalDomain, string> ExternalDomain = new(v => v.Value, value => Domain.Inventory.ExternalDomain.Create(value));
 
+    public static readonly ValueConverter<TeamName, string> TeamName = new(name => name.Value, value => Domain.Catalog.TeamName.Create(value));
+
     public static readonly ValueConverter<Username, string> Username = new(name => name.Value, value => Domain.Identity.Username.Create(value));
 
     public static readonly ValueConverter<MachineName, string> MachineName = new(name => name.Value, value => Domain.Inventory.MachineName.Create(value));
 
     public static readonly ValueConverter<AvailabilityZoneName, string> AvailabilityZoneName = new(name => name.Value, value => Domain.Inventory.AvailabilityZoneName.Create(value));
 
-    public static readonly ValueConverter<ComponentVersion, string> ComponentVersion = new(version => version.Value, value => Domain.Inventory.ComponentVersion.Create(value));
+    public static readonly ValueConverter<SoftwareVersion, string> SoftwareVersion = new(version => version.Value, value => Domain.Inventory.SoftwareVersion.Create(value));
 
     // The value objects compare case-insensitively (the domain's notion of equality), but a change
     // of case must still be saved. These comparers make EF Core's change tracking case-sensitive.
@@ -54,11 +58,13 @@ internal static class Converters
 
     public static readonly ValueComparer<AvailabilityZoneName> AvailabilityZoneNameComparer = OrdinalComparer<AvailabilityZoneName>(name => name.Value);
 
+    public static readonly ValueComparer<TeamName> TeamNameComparer = OrdinalComparer<TeamName>(name => name.Value);
+
     public static readonly ValueComparer<Username> UsernameComparer = OrdinalComparer<Username>(name => name.Value);
 
     public static readonly ValueComparer<ApplicationName> ApplicationNameComparer = OrdinalComparer<ApplicationName>(name => name.Value);
 
-    public static readonly ValueComparer<ComponentVersion> ComponentVersionComparer = OrdinalComparer<ComponentVersion>(version => version.Value);
+    public static readonly ValueComparer<SoftwareVersion> SoftwareVersionComparer = OrdinalComparer<SoftwareVersion>(version => version.Value);
 
     private static ValueComparer<T> OrdinalComparer<T>(Func<T, string> value)
         where T : class =>

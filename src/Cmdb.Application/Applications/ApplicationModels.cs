@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Cmdb.Application.Catalog;
 using Cmdb.Application.VirtualMachines;
 using Cmdb.Domain.Catalog;
 using Cmdb.Domain.Inventory;
@@ -45,7 +46,7 @@ public sealed record ApplicationDto(
     Guid Id,
     string Name,
     ZoneReferenceDto Zone,
-    string? Owner,
+    TeamReferenceDto? Owner,
     string? Description,
     IReadOnlyList<ComponentDto> Components,
     IReadOnlyList<ApplicationReferenceDto> DependsOn,
@@ -53,11 +54,15 @@ public sealed record ApplicationDto(
     bool NeedsReview,
     IReadOnlyList<ReviewReasonDto> ReviewReasons);
 
-public sealed record CreateApplicationInput(string? Name, Guid ZoneId, string? Owner, string? Description);
+/// <summary>A new application. Unknown properties are refused, so an owner sent as text is an error rather than silently dropped.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CreateApplicationInput(string? Name, Guid ZoneId, Guid? OwnerId, string? Description);
 
 public sealed record RenameApplicationInput(string? Name);
 
-public sealed record UpdateApplicationDetailsInput(string? Owner, string? Description);
+/// <summary>The owning team (null for none) and the description. The owner must be sent, so a misspelt property can't clear it.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UpdateApplicationDetailsInput([property: JsonRequired] Guid? OwnerId, string? Description);
 
 public sealed record ComponentInput(string? Name, ComponentType Type, Guid? ProductId)
 {
@@ -108,8 +113,8 @@ public sealed record AffectedApplicationDto(Guid Id, string Name, IReadOnlyList<
 /// <summary>Everything that depends on an application, directly (an empty route) or not.</summary>
 public sealed record ApplicationImpactDto(IReadOnlyList<AffectedApplicationDto> Affected);
 
-/// <summary>A component placed on the VM, and how many other placements it has left if the VM goes.</summary>
-public sealed record PlacedComponentDto(Guid Id, string Name, ComponentType Type, int OtherPlacements);
+/// <summary>A component placed on the VM, and how many other VMs in the same environment it would still have if this one goes.</summary>
+public sealed record PlacedComponentDto(Guid Id, string Name, ComponentType Type, int OthersInEnvironment);
 
 public sealed record PlacedApplicationDto(Guid Id, string Name, IReadOnlyList<PlacedComponentDto> Components);
 

@@ -26,7 +26,7 @@ public class ApplicationUseCaseTests
     private async Task<Guid> ZoneAsync(string name) => (await _db.ZoneCases.CreateAsync(new ZoneInput(name, null))).Id;
 
     private async Task<Guid> AppAsync(string name, Guid zone) =>
-        (await _db.ApplicationCases.CreateAsync(new CreateApplicationInput(name, zone, "Apps team", null))).Id;
+        (await _db.ApplicationCases.CreateAsync(new CreateApplicationInput(name, zone, null, null))).Id;
 
     private async Task<Guid> VmAsync(string name, Guid zone, DeploymentEnvironment environment = DeploymentEnvironment.Production)
     {
@@ -37,6 +37,8 @@ public class ApplicationUseCaseTests
 
         return (await _db.VmCases.RegisterAsync(new RegisterVmInput(name, zone, environment, _os, null, null, null))).Id;
     }
+
+    private async Task<Guid> TeamAsync(string name) => (await _db.TeamCases.CreateAsync(new TeamInput(name, null))).Id;
 
     private async Task<Guid> ComponentAsync(Guid app, string name, Guid? product = null) =>
         (await _db.ApplicationCases.AddComponentAsync(app, new ComponentInput(name, ComponentType.Other, product))).ComponentId;
@@ -73,13 +75,14 @@ public class ApplicationUseCaseTests
         var zone = await ZoneAsync("EU");
         var vm = await VmAsync("vm-1", zone);
         var other = await AppAsync("Elastic", zone);
+        var team = await TeamAsync("New team");
         var cases = _db.ApplicationCases;
         Guid app = default, web = default, placement = default, endpoint = default;
         var changes = new (string Summary, Func<Task> Change)[]
         {
             ("Created", async () => app = await AppAsync("DTA", zone)),
             ("Renamed", () => cases.RenameAsync(app, new RenameApplicationInput("DTA 2"))),
-            ("Owner and description changed", () => cases.UpdateDetailsAsync(app, new UpdateApplicationDetailsInput("New team", "x"))),
+            ("Owner and description changed", () => cases.UpdateDetailsAsync(app, new UpdateApplicationDetailsInput(team, "x"))),
             ("Added component Web", async () => web = await ComponentAsync(app, "Web")),
             ("Changed component Web UI", () => cases.UpdateComponentAsync(app, web, new ComponentInput("Web UI", ComponentType.Web, null))),
             ("Placed Web UI on vm-1", async () => placement = (await cases.PlaceComponentAsync(app, web, new PlacementInput(vm, null))).PlacementId),
@@ -138,7 +141,7 @@ public class ApplicationUseCaseTests
             entries.Select(e => (e.ItemType, e.Action, e.Summary)));
         var dto = await _db.ApplicationCases.GetAsync(app);
         var reason = Assert.Single(dto.ReviewReasons);
-        Assert.Equal(("vm-db01 was deleted. Database lost its only placement.", "Rob", _db.Clock.GetUtcNow()), (reason.What, reason.By, reason.At));
+        Assert.Equal(("vm-db01 was deleted. Database has no VMs left in Production.", "Rob", _db.Clock.GetUtcNow()), (reason.What, reason.By, reason.At));
         Assert.True(dto.NeedsReview);
         Assert.Empty(dto.Components.Single().Placements);
         Assert.False((await _db.ApplicationCases.GetAsync(bystander)).NeedsReview);
@@ -158,8 +161,68 @@ public class ApplicationUseCaseTests
         var entries = await AuditOfAsync(() => _db.VmCases.ChangeEnvironmentAsync(vm, new ChangeEnvironmentInput(DeploymentEnvironment.Production)));
         Assert.Contains(entries, e => e.Summary == "Needs review: vm-1 changed environment");
         var dto = await _db.ApplicationCases.GetAsync(app);
-        Assert.Equal("vm-1 moved from Staging to Production. It runs Web.", Assert.Single(dto.ReviewReasons).What);
+        Assert.Equal("vm-1 moved from Staging to Production. It runs Web. Web has no VMs left in Staging.", Assert.Single(dto.ReviewReasons).What);
         Assert.Single(dto.Components.Single().Placements);
+    }
+
+    [Fact]
+    public async Task Losing_the_last_production_vm_is_said_even_if_a_test_vm_remains()
+    {
+        var zone = await ZoneAsync("EU");
+        var (first, second, test) = (await VmAsync("prod-1", zone), await VmAsync("prod-2", zone), await VmAsync("test-1", zone, DeploymentEnvironment.Test));
+        var app = await AppAsync("DTA", zone);
+        var web = await ComponentAsync(app, "Web");
+        foreach (var vm in new[] { first, second, test })
+        {
+            await _db.ApplicationCases.PlaceComponentAsync(app, web, new PlacementInput(vm, null));
+        }
+
+        await _db.VmCases.ChangeEnvironmentAsync(first, new ChangeEnvironmentInput(DeploymentEnvironment.Staging));
+        await _db.VmCases.DeleteAsync(second);
+
+        Assert.Equal(["prod-1 moved from Production to Staging. It runs Web.", "prod-2 was deleted. Web has no VMs left in Production."],
+            _db.Applications.Single().ReviewReasons.Select(r => r.What));
+    }
+
+    [Fact]
+    public async Task Owners_are_teams_that_exist_or_nobody()
+    {
+        var zone = await ZoneAsync("EU");
+        var (vm, app) = (await VmAsync("vm-1", zone), await AppAsync("DTA", zone));
+        var team = await TeamAsync("Payments");
+
+        Assert.Equal(new TeamReferenceDto(team, "Payments"), (await _db.VmCases.UpdateDetailsAsync(vm, new UpdateVmDetailsInput(team, null))).Owner);
+        Assert.Equal(new TeamReferenceDto(team, "Payments"), (await _db.ApplicationCases.UpdateDetailsAsync(app, new UpdateApplicationDetailsInput(team, null))).Owner);
+        await Assert.ThrowsAsync<DomainConflictException>(() => _db.TeamCases.DeleteAsync(team));
+
+        await _db.TeamCases.UpdateAsync(team, new TeamInput("Cards", null));
+        Assert.Equal("Cards", (await _db.VmCases.GetAsync(vm)).Owner!.Name);
+
+        var saves = _db.Saves;
+        var missing = Guid.NewGuid();
+        await Assert.ThrowsAsync<DomainException>(() => _db.VmCases.UpdateDetailsAsync(vm, new UpdateVmDetailsInput(missing, null)));
+        await Assert.ThrowsAsync<DomainException>(() => _db.VmCases.RegisterAsync(new RegisterVmInput("vm-2", zone, DeploymentEnvironment.Test, _os, null, missing, null)));
+        await Assert.ThrowsAsync<DomainException>(() => _db.ApplicationCases.UpdateDetailsAsync(app, new UpdateApplicationDetailsInput(missing, null)));
+        await Assert.ThrowsAsync<DomainException>(() => _db.ApplicationCases.CreateAsync(new CreateApplicationInput("X", zone, missing, null)));
+        Assert.Equal(saves, _db.Saves);
+    }
+
+    [Fact]
+    public async Task Catalogue_entries_say_how_many_things_use_them()
+    {
+        var zone = await ZoneAsync("EU");
+        var vm = await VmAsync("vm-1", zone);
+        await VmAsync("vm-2", zone);
+        var redis = (await _db.ProductCases.CreateAsync(new ProductInput(null, "Redis", ProductType.Database))).Id;
+        Assert.Equal(new CatalogUsageDto(0, 0), await _db.ProductCases.GetUsageAsync(redis));
+
+        await _db.VmCases.InstallSoftwareAsync(vm, new InstallSoftwareInput(redis, "7.2", null));
+        await ComponentAsync(await AppAsync("DTA", zone), "Cache", redis);
+
+        Assert.Equal(new CatalogUsageDto(1, 1), await _db.ProductCases.GetUsageAsync(redis));
+        Assert.Equal(new CatalogUsageDto(2, 0), await _db.OsCases.GetUsageAsync(_os));
+        await Assert.ThrowsAsync<NotFoundException>(() => _db.ProductCases.GetUsageAsync(Guid.NewGuid()));
+        await Assert.ThrowsAsync<NotFoundException>(() => _db.OsCases.GetUsageAsync(Guid.NewGuid()));
     }
 
     [Fact]
@@ -236,11 +299,14 @@ public class ApplicationUseCaseTests
 
         await _db.ApplicationCases.AddEndpointAsync(usElastic, await ComponentAsync(usElastic, "Node"), new EndpointInput("https://taken.internal", Exposure.Internal, DeploymentEnvironment.Production, null));
 
+        var team = await TeamAsync("Apps team");
+        await _db.ApplicationCases.UpdateDetailsAsync(dta, new UpdateApplicationDetailsInput(team, null));
+
         CopiedApplicationDto copy = null!;
         var entry = Assert.Single(await AuditOfAsync(async () => copy = await _db.CopyCases.CopyAsync(dta, new CopyApplicationInput(us))));
 
         Assert.Equal((AuditAction.Created, "Copied from EU", copy.Application.Id), (entry.Action, entry.Summary, entry.ItemId));
-        Assert.Equal(("DTA", "US West", "Apps team"), (copy.Application.Name, copy.Application.Zone.Name, copy.Application.Owner));
+        Assert.Equal(("DTA", "US West", new TeamReferenceDto(team, "Apps team")), (copy.Application.Name, copy.Application.Zone.Name, copy.Application.Owner));
         var component = Assert.Single(copy.Application.Components);
         Assert.Equal(("Web", (Guid?)redis, 0), (component.Name, component.Product?.Id, component.Placements.Count));
         var endpoint = Assert.Single(component.Endpoints);
@@ -264,12 +330,13 @@ public class ApplicationUseCaseTests
         var node = await ComponentAsync(elastic, "Node");
         await _db.ApplicationCases.PlaceComponentAsync(elastic, node, new PlacementInput(vm, null));
         await _db.ApplicationCases.PlaceComponentAsync(elastic, node, new PlacementInput(second, null));
+        await _db.ApplicationCases.PlaceComponentAsync(elastic, node, new PlacementInput(await VmAsync("es-3", zone, DeploymentEnvironment.Test), null));
 
         var impact = await _db.ImpactCases.GetVirtualMachineImpactAsync(vm);
 
         Assert.Equal(DeploymentEnvironment.Test, impact.Environment);
         var placed = Assert.Single(impact.Placed);
-        Assert.Equal(("Elastic", "Node", 1), (placed.Name, placed.Components.Single().Name, placed.Components.Single().OtherPlacements));
+        Assert.Equal(("Elastic", "Node", 1), (placed.Name, placed.Components.Single().Name, placed.Components.Single().OthersInEnvironment));
         Assert.Equal(["Portal", "Billing"], impact.Indirect.Select(a => a.Name));
         Assert.Equal(["Portal", "Elastic"], impact.Indirect[1].Through.Select(a => a.Name));
 
@@ -300,7 +367,7 @@ public class ApplicationUseCaseTests
         var zone = await ZoneAsync(Long(AvailabilityZoneName.MaxLength));
         var vm = await VmAsync(Long(MachineName.MaxLength), zone);
         var product = (await _db.ProductCases.CreateAsync(new ProductInput(null, Long(ProductCatalogEntry.NameMaxLength), ProductType.Other))).Id;
-        var (software, _) = await _db.VmCases.InstallSoftwareAsync(vm, new InstallSoftwareInput(product, Long(ComponentVersion.MaxLength, '1'), null));
+        var (software, _) = await _db.VmCases.InstallSoftwareAsync(vm, new InstallSoftwareInput(product, Long(SoftwareVersion.MaxLength, '1'), null));
         var (app, other) = (await AppAsync(Long(ApplicationName.MaxLength), zone), await AppAsync(Long(ApplicationName.MaxLength, 'y'), zone));
         var component = await ComponentAsync(app, Long(ApplicationComponent.NameMaxLength));
         await _db.ApplicationCases.AddDependencyAsync(app, new DependencyInput(other));

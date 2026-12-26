@@ -11,7 +11,7 @@ public class ApplicationEndpointTests(CmdbApiFactory factory) : IClassFixture<Cm
 
     private static JsonElement[] List(JsonElement element, string property) => element.GetProperty(property).EnumerateArray().ToArray();
 
-    private async Task<string> AppAsync(string name, string zone) => ApiClient.Id(await _api.PostAsync("/api/applications", new { name, zoneId = zone, owner = "Apps team" }));
+    private async Task<string> AppAsync(string name, string zone) => ApiClient.Id(await _api.PostAsync("/api/applications", new { name, zoneId = zone }));
 
     private async Task<string> ComponentAsync(string app, string name = "Web", string? productId = null) =>
         ApiClient.Id(List(await _api.PostAsync($"/api/applications/{app}/components", new { name, type = "Web", productId }), "components").Single(c => Text(c, "name") == name));
@@ -28,7 +28,7 @@ public class ApplicationEndpointTests(CmdbApiFactory factory) : IClassFixture<Cm
     {
         var zone = await _api.CreateZoneAsync();
         var name = ApiClient.Unique("DTA");
-        using var response = await _api.SendAsync(HttpMethod.Post, "/api/applications", new { name, zoneId = zone, owner = "Apps", description = "Tenant app" });
+        using var response = await _api.SendAsync(HttpMethod.Post, "/api/applications", new { name, zoneId = zone, ownerId = (string?)null, description = "Tenant app" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var id = ApiClient.Id(JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement);
         Assert.EndsWith($"/api/applications/{id}", response.Headers.Location!.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -38,17 +38,22 @@ public class ApplicationEndpointTests(CmdbApiFactory factory) : IClassFixture<Cm
         await RefusedAsync(HttpStatusCode.BadRequest, HttpMethod.Post, "/api/applications", new { name = " ", zoneId = zone });
 
         Assert.Equal(name + "2", Text(await _api.PutAsync($"/api/applications/{id}/name", new { name = name + "2" }), "name"));
-        Assert.Equal("New", Text(await _api.PutAsync($"/api/applications/{id}/details", new { owner = "New", description = (string?)null }), "owner"));
+        var team = ApiClient.Unique("New");
+        var details = await _api.PutAsync($"/api/applications/{id}/details", new { ownerId = await _api.CreateTeamAsync(team), description = (string?)null });
+        Assert.Equal(team, Text(details.GetProperty("owner"), "name"));
 
         var history = List(await _api.GetAsync($"/api/applications/{id}/history"), "items");
         Assert.Equal(["Owner and description changed", "Renamed", "Created"], history.Select(e => Text(e, "summary")));
         Assert.All(history, e => Assert.Equal(("Application", "Rob"), (Text(e, "itemType"), Text(e, "userDisplayName"))));
 
         await _api.ExpectAsync(HttpStatusCode.NoContent, HttpMethod.Delete, $"/api/applications/{id}");
-        foreach (var url in new[] { "", "/history", "/impact" })
+        foreach (var url in new[] { "", "/impact" })
         {
             await RefusedAsync(HttpStatusCode.NotFound, HttpMethod.Get, $"/api/applications/{id}{url}");
         }
+
+        Assert.Equal("Deleted", Text(List(await _api.GetAsync($"/api/applications/{id}/history"), "items")[0], "summary"));
+        await RefusedAsync(HttpStatusCode.NotFound, HttpMethod.Get, $"/api/applications/{Guid.NewGuid()}/history");
     }
 
     [Fact]
@@ -192,7 +197,7 @@ public class ApplicationEndpointTests(CmdbApiFactory factory) : IClassFixture<Cm
         var flagged = await _api.GetAsync($"/api/applications/{elastic}");
         Assert.True(flagged.GetProperty("needsReview").GetBoolean());
         var reason = List(flagged, "reviewReasons").Single();
-        Assert.EndsWith("was deleted. Node lost its only placement.", Text(reason, "what"), StringComparison.Ordinal);
+        Assert.EndsWith("was deleted. Node has no VMs left in Production.", Text(reason, "what"), StringComparison.Ordinal);
         Assert.Equal("Rob", Text(reason, "by"));
         Assert.StartsWith("Needs review: ", Text(List(await _api.GetAsync($"/api/applications/{elastic}/history"), "items")[0], "summary"), StringComparison.Ordinal);
         Assert.Equal([elastic], List(await _api.GetAsync($"/api/applications?zone={zone}&needsReview=true"), "items").Select(ApiClient.Id));
