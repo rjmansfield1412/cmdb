@@ -46,7 +46,7 @@ src/
   Cmdb.Api/             ASP.NET Core host and HTTP endpoints
 tests/                  xUnit tests per layer, including architecture tests
 web/                    React + TypeScript front end
-.claude/                Claude Code PDCA skills and reviewer agent
+.claude/                Claude Code PDCA skills and reviewer agents
 .githooks/              The commit gate
 docs/adr/               Architecture decisions and why they were made
 docs/pdca/              One folder per change: plan, check results and review; LESSONS.md
@@ -55,7 +55,7 @@ scripts/                check.mjs (the green/red gate) and helpers
 
 ## The PDCA workflow
 
-The skills and the reviewer agent are in `.claude/`, so Claude Code loads them with the repository, in claude.ai project threads too. There is nothing to install. If you installed the earlier plugin, remove it with `/plugin uninstall pdca@cmdb-tools`.
+The skills and the reviewer agents are in `.claude/`, so Claude Code loads them with the repository, in claude.ai project threads too. There is nothing to install. If you installed the earlier plugin, remove it with `/plugin uninstall pdca@cmdb-tools`.
 
 For each change:
 
@@ -64,7 +64,7 @@ For each change:
 | Plan | `/pdca-plan add fuzzy search` | Reads `CLAUDE.md` and past lessons, writes `docs/pdca/<id>/plan.md` with acceptance criteria and a test plan, and waits for your approval. |
 | Do | `/pdca-do` | Writes the tests first, then implements inside-out (Domain, Application, Infrastructure, Api, web). |
 | Check | `/pdca-check` | Runs `node scripts/check.mjs` and fixes failures until everything is green. |
-| Act | `/pdca-act` | The `pdca-reviewer` agent reviews the diff against the plan and the DDD rules. Findings are fixed, the change is committed, and lessons go into `docs/pdca/LESSONS.md`. |
+| Act | `/pdca-act` | The `pdca-reviewer` agent reviews the diff against the plan and the DDD rules. The `security-reviewer` agent also reviews changes to the API, sign-in, input handling, settings and the like. Findings are fixed, the change is committed, and lessons go into `docs/pdca/LESSONS.md`. |
 
 `/pdca-cycle <change>` runs all four steps, pausing after the plan.
 
