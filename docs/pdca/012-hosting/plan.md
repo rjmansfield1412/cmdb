@@ -149,7 +149,7 @@ Written before each layer's code. Numbers are acceptance criteria.
 - More than one server, and SQL Server or PostgreSQL.
 - Upgrades that start by themselves.
 - Monitoring and alerts beyond the health address and Event Log.
-- Single sign-on settings, which plan 008 adds to the same settings file.
+- New single sign-on settings. Plan 008 adds them; here the installer puts the sign-in mode and settings in the settings file, because the CMDB won't start without a mode.
 
 ## Risks and open questions
 
@@ -157,8 +157,8 @@ Written before each layer's code. Numbers are acceptance criteria.
 - **Script rules.** If your servers run only signed scripts, the installer needs signing with your company's certificate.
 - **Certificate renewal.** I couldn't confirm that the CMDB picks up a renewed certificate without a restart. The instructions will say to restart the service, unless testing shows otherwise.
 - **I can't run Windows here.** The installer is tested on GitHub's Windows machines, so failures there take longer to fix.
-- **Overlap with plan 008.** Both change how the CMDB starts. Whichever is built second adapts. This one is best built first, because single sign-on needs the fixed HTTPS address it provides.
+- **Overlap with plan 008.** Both change how the CMDB starts. Rob chose on 2026-12-26 to build plan 008 first, so this plan adapts to it. Update this plan against the code before building. Single sign-on can't be tried on the real server until this is built, because it needs the fixed HTTPS address.
 
 ## Status
 
-Planned. Waiting for Rob's approval.
+Planned. Approved by Rob on 2026-12-26, to be built after plan 008.
