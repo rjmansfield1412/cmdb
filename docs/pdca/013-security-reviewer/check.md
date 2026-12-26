@@ -27,6 +27,10 @@ The change under review was a small, working version of plan 008's back end in a
 - **A small safe change without single sign-on** (reviewed wording, a name filter on the team list): approved with no findings.
 - After those trials, one sentence about cross-site requests was reworded, following the second review. The trials weren't repeated for it.
 
+### Loading (criteria 1 and 2)
+
+After the commit, this project thread's session restarted. Claude Code then listed `security-reviewer` by itself, with only the tools Read, Grep, Glob and Bash. Nothing was installed.
+
 ### Not checked
 
-Claude Code's own list of agents (criterion 1). It loads agents when a session starts, and isn't signed in for a second session in the container. The file has the same folder and front matter as `pdca-reviewer.md`, which a fresh clone did list in 009. The trials gave a general agent the file's instructions, so the tool limits in its front matter weren't exercised either. List the agents in the first new project thread after this is merged.
+The trials ran before that, so they gave a general agent the file's instructions. The named agent itself hasn't done a review yet.

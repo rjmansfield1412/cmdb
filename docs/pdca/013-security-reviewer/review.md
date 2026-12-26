@@ -22,10 +22,9 @@ All six resolved. Criterion 1 met by inspection only; 2 to 6 met, 3 and 4 on the
 
 - [MINOR] `pdca-act/SKILL.md`: `CLAUDE.md` describes the accepted state the reviewer relies on, so a change to it should be reviewed too. **Fixed.**
 
-Endpoints: none affected. Not checked: whether Claude Code enforces the agent's tool list or lists the agent in a fresh clone.
+Endpoints: none affected. Not checked: whether Claude Code enforces the agent's tool list or lists the agent in a fresh clone. (Listed since, with the right tools: see `check.md`.)
 
 ## Follow-ups
 
-- In the first new project thread after merging, confirm that Claude Code lists `security-reviewer`.
 - (existing, found during the trials) Signing out removes the browser's cookie, but a copy of the cookie works until it expires. MINOR. Worth a decision while plan 008 is built.
 - (existing, found during the trials) The API isn't set up for a proxy that ends HTTPS. Plan 012 covers it.
